@@ -18,6 +18,12 @@ say() { echo "AGENT $(date -u +%H:%M:%S) $*" > /dev/console; }
 # Prefixed, so results stand out from kernel messages.
 show() { sed 's/^/AGENT | /' > /dev/console; }
 
+# The provider keeps only the last 64 KB of console output, and a server's normal boot log is longer than that.
+# Without this, coming back to Linux erases the hypervisor's report. Takes effect when boot-once.sh runs update-grub.
+cat > /etc/default/grub.d/99-synthetos.cfg <<'GRUB'
+GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT quiet loglevel=3 systemd.show_status=false"
+GRUB
+
 [ -f "$state/deadline" ] || date -d "+$hours hours" +%s > "$state/deadline"
 (
   while [ "$(date +%s)" -lt "$(cat "$state/deadline")" ]; do sleep 20; done
@@ -54,6 +60,8 @@ leave_for() {
     touch "$state/done.$run"
     return
   }
+  # The next boot runs the agent that belongs to this commit.
+  install -m 0755 "$source_dir/scripts/metal-agent.sh" /usr/local/sbin/metal-agent
   say "leaving for run $run: $cmdline"
   echo "$(date +%s) $run" > "$state/running"
   sync
