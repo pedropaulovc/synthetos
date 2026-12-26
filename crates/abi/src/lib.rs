@@ -44,12 +44,13 @@ pub enum Attack {
     DisableCaching,
     LeaveLongMode,
     ForgeWindow,
+    AbandonWindow,
     TripleFault,
     Hang,
 }
 
 impl Attack {
-    pub const ALL: [(&'static str, Self); 15] = [
+    pub const ALL: [(&'static str, Self); 16] = [
         ("none", Self::None),
         ("read_hypervisor", Self::ReadHypervisor),
         ("write_peer", Self::WritePeer),
@@ -63,6 +64,7 @@ impl Attack {
         ("disable_caching", Self::DisableCaching),
         ("leave_long_mode", Self::LeaveLongMode),
         ("forge_window", Self::ForgeWindow),
+        ("abandon_window", Self::AbandonWindow),
         ("triple_fault", Self::TripleFault),
         ("hang", Self::Hang),
     ];

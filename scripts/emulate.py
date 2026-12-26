@@ -28,6 +28,7 @@ SCENARIOS = {
     "disable_caching": "control_register",
     "leave_long_mode": "control_register",
     "forge_window": "vmcall",
+    "abandon_window": "vmcall",
     "triple_fault": "triple_fault",
     "hang": "nmi_or_exception",
 }

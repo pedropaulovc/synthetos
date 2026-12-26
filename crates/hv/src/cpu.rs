@@ -150,6 +150,9 @@ pub fn send_nmi(apic_id: u32) {
     send_ipi(apic_id, 0x4400);
 }
 
+/// At least the 10 ms the architecture asks for, on any clock up to 6 GHz.
+const INIT_SETTLE_CYCLES: u64 = 60_000_000;
+
 /// INIT-SIPI-SIPI, then waits for the core to report in.
 pub fn start(core: usize, apic_id: u32) -> Result<(), &'static str> {
     // SAFETY: low memory at 0x8000 is conventional RAM reserved for the trampoline; no core is
@@ -162,7 +165,7 @@ pub fn start(core: usize, apic_id: u32) -> Result<(), &'static str> {
         ap_boot_core = core as u64;
     }
     send_ipi(apic_id, 0x4500);
-    arch::spin_cycles(30_000_000);
+    arch::spin_cycles(INIT_SETTLE_CYCLES);
     for _ in 0..2 {
         send_ipi(apic_id, 0x4600 | TRAMPOLINE >> 12);
         let started = arch::tsc();

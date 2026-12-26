@@ -52,6 +52,13 @@ fn acpi_table(address: u64) -> Result<&'static [u8], &'static str> {
     }
 }
 
+/// Searches an XSDT (8-byte pointers) or RSDT (4-byte pointers).
+fn find_table(root: u64, width: usize, signature: &[u8; 4]) -> Option<&'static [u8]> {
+    let pointers = acpi_table(root).ok()?[36..].chunks_exact(width);
+    let address = |pointer: &[u8]| pointer.iter().rev().fold(0, |value, byte| value << 8 | u64::from(*byte));
+    pointers.filter_map(|pointer| acpi_table(address(pointer)).ok()).find(|table| table.starts_with(signature))
+}
+
 impl Firmware {
     /// # Safety
     /// `magic` and `info` must be the values the bootloader passed in EAX and EBX.
@@ -100,8 +107,10 @@ impl Firmware {
             return Err(TRUNCATED);
         }
         for entry in body.get(8..).ok_or(TRUNCATED)?.chunks_exact(entry_size) {
-            if u32_at(entry, 16)? == AVAILABLE && self.ram_count < self.ram.len() {
-                self.ram[self.ram_count] = Extent { base: u64_at(entry, 0)?, bytes: u64_at(entry, 8)? };
+            let extent = Extent { base: u64_at(entry, 0)?, bytes: u64_at(entry, 8)? };
+            let usable = u32_at(entry, 16)? == AVAILABLE && extent.base.checked_add(extent.bytes).is_some();
+            if usable && self.ram_count < self.ram.len() {
+                self.ram[self.ram_count] = extent;
                 self.ram_count += 1;
             }
         }
@@ -111,15 +120,10 @@ impl Firmware {
     fn read_cores(&mut self, rsdp: &[u8]) -> Result<(), &'static str> {
         let revision = *rsdp.get(15).ok_or(TRUNCATED)?;
         let xsdt = if revision >= 2 { u64_at(rsdp, 24)? } else { 0 };
-        let (root, width) = if xsdt != 0 { (xsdt, 8) } else { (u64::from(u32_at(rsdp, 16)?), 4) };
-        for pointer in acpi_table(root)?[36..].chunks_exact(width) {
-            let address = if width == 8 { u64_at(pointer, 0)? } else { u64::from(u32_at(pointer, 0)?) };
-            let table = acpi_table(address)?;
-            if table.starts_with(b"APIC") {
-                return self.read_madt(table.get(44..).ok_or(TRUNCATED)?);
-            }
-        }
-        Err("no MADT")
+        let rsdt = u64::from(u32_at(rsdp, 16)?);
+        // Servers place some tables above 4 GiB. Only the MADT matters here, so unreadable ones are skipped.
+        let madt = find_table(xsdt, 8, b"APIC").or_else(|| find_table(rsdt, 4, b"APIC")).ok_or("no readable MADT")?;
+        self.read_madt(madt.get(44..).ok_or(TRUNCATED)?)
     }
 
     fn read_madt(&mut self, mut entries: &[u8]) -> Result<(), &'static str> {

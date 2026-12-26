@@ -303,7 +303,8 @@ extern "C" fn vm_exit_handler(regs: &mut Registers) {
             status.hot_windows.fetch_add(1, Ordering::Relaxed);
             status.hot_start.store(NO_WINDOW, Ordering::Relaxed);
         }
-        (REASON_VMCALL, abi::HYPERCALL_DONE) => {
+        // Success may not be claimed with a window still open; a failing guest may stop at any point.
+        (REASON_VMCALL, abi::HYPERCALL_DONE) if window == NO_WINDOW || regs.rbx != 0 => {
             status.code.store(regs.rbx, Ordering::Relaxed);
             status.set(State::Done);
             arch::halt_forever();

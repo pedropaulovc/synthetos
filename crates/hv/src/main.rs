@@ -133,8 +133,10 @@ fn place(fw: &Firmware, count: usize) -> Result<[u32; MAX_CORES], &'static str> 
     chosen[0] = arch::rdmsr(arch::X2APIC_ID) as u32;
     let mut placed = 1;
     for &id in &fw.apic_ids[..fw.apic_count] {
-        let taken = chosen[..placed].iter().any(|&c| cpu::physical_core(c) == cpu::physical_core(id));
-        if taken || placed > count {
+        if placed > count {
+            break;
+        }
+        if chosen[..placed].iter().any(|&c| cpu::physical_core(c) == cpu::physical_core(id)) {
             continue;
         }
         println!("PLACE p{} apic={id} physical_core={}", placed - 1, cpu::physical_core(id));
@@ -160,6 +162,7 @@ fn plan_memory(fw: &Firmware, count: usize) -> Result<Plan, PlanError> {
     let base = fw
         .ram()
         .iter()
+        .filter(|r| r.base < 1 << 32)
         .map(|r| (r.base.max(hypervisor.bytes).next_multiple_of(FRAME), r.end()))
         .find(|&(start, end)| start + needed <= end && start + needed <= 1 << 32)
         .ok_or(PlanError::OutsideRam)?
@@ -249,6 +252,9 @@ fn watch(plan: &Plan, deadline: u64, apic: &[u32]) -> Result<(), &'static str> {
         }
         if ABORT.load(Ordering::Acquire) {
             break Err("the hypervisor faulted on another core");
+        }
+        if (1..=plan.partitions()).any(|core| STATUS[core].state() == State::Failed) {
+            break Err("a core could not launch its partition");
         }
         if stopped {
             break Ok(());

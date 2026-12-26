@@ -15,6 +15,7 @@ use synthetos_ring::{Endpoint, LinkPage, RecvError, SLOT_WORDS, SendError};
 const STREAM: u64 = 4_000_000;
 
 fn pin(cpu: usize) {
+    assert!(cpu < libc::CPU_SETSIZE as usize, "no such cpu: {cpu}");
     // SAFETY: plain syscall on a zeroed, correctly sized set.
     unsafe {
         let mut set: libc::cpu_set_t = std::mem::zeroed();

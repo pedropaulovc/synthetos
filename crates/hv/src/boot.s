@@ -205,12 +205,10 @@ vm_exit_stub:
     call vm_exit_handler
     pop_all
     vmresume
-    call vm_resume_failed
-    ud2
+    jmp vm_resume_failed            # not call: RSP is already aligned for a function entry
 
 # launch(guest_rdi)
 .global vm_launch
 vm_launch:
     vmlaunch
-    call vm_launch_failed
-    ud2
+    jmp vm_launch_failed
