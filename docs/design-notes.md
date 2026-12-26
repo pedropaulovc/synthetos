@@ -91,7 +91,8 @@ that switched settings on one at a time ([log](data/2026-12-26-c7i.metal-24xl-dr
 
 The median only matches Linux's best run, which is what the same protocol on the same silicon should do. The tail is
 where the difference is. Over a million trips, the worst one took 7.9–8.1 µs in the first run after each boot and at
-most 1.8 µs in the 15 later runs, all before any tuning. Under Linux it took 39–285 µs.
+most 1.8 µs in the 15 later runs. None of them had real sleep or turbo; eight had the mesh clock pinned, which changed
+nothing there because it was already at its maximum. Under Linux it took 39–285 µs.
 
 Read the comparison with care. Linux was a stock Ubuntu with no core isolation, which flatters us, and with a frequency
 driver running its cores fast, which flatters it. Neither side is a tuned baseline. That belongs in Phase 3.
