@@ -40,6 +40,7 @@ CONTROLS = {
     "host_exception": r"^FATAL host exception 6 ",
 }
 CMDLINES = {
+    "suite": "suite=all",
     "canary": "canary=3",
     "bad_host_state": "inject=bad_host_state",
     "host_exception": "inject=host_exception",
@@ -90,6 +91,12 @@ def boot(elf: Path, cmdline: str, topology: str, bochs: Path, timeout: float) ->
 def verdict(name: str, output: str) -> list[str]:
     # Guest text is always prefixed, so only patterns anchored to a line start can be trusted.
     find = lambda pattern: re.findall(pattern, output, re.MULTILINE)
+    if name == "suite":
+        # One boot that runs what the others run one at a time, judged by the hypervisor itself.
+        wanted = [("none", "pass"), ("canary", "pass")] + [(n, "pass") for n in SCENARIOS if n not in ("none", "hyperthreads")]
+        seen = find(r"^SCENARIO (\w+) (\w+)$")
+        problems = [] if find(r"^RESULT ok$") else ["the suite did not report success"]
+        return problems + ([] if seen == wanted else [f"scenarios differ: {set(wanted) ^ set(seen)}"])
     if name in CONTROLS:
         reported = find(r"^RESULT failed$") and find(CONTROLS[name])
         return [] if reported else ["a deliberate failure was not reported"]
@@ -114,7 +121,7 @@ def verdict(name: str, output: str) -> list[str]:
 def main() -> int:
     elf = Path(sys.argv[1])
     bochs = Path(os.environ.get("BOCHS", Path.home() / ".cache/synthetos/bochs/bochs"))
-    names = sys.argv[2:] or [*SCENARIOS, *CONTROLS]
+    names = sys.argv[2:] or [*SCENARIOS, *CONTROLS, "suite"]
     results = Path("results")
     results.mkdir(exist_ok=True)
     failures = 0
@@ -123,7 +130,7 @@ def main() -> int:
         # sockets:cores:threads. With two threads per core, partitions must still land on distinct cores.
         topology = "1:4:2" if name == "hyperthreads" else "4:1:1"
         started = time.monotonic()
-        output, log = boot(elf, cmdline, topology, bochs, timeout=60)
+        output, log = boot(elf, cmdline, topology, bochs, timeout=180)
         (results / f"{name}.log").write_text(output)
         problems = verdict(name, output)
         failures += bool(problems)

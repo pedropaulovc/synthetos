@@ -212,3 +212,11 @@ vm_exit_stub:
 vm_launch:
     vmlaunch
     jmp vm_launch_failed
+
+# await_next_partition(core, stack)
+.global await_next_partition
+await_next_partition:
+    movq %rsi, %rsp
+    xorl %ebp, %ebp
+    call partition_loop
+    ud2

@@ -29,7 +29,7 @@ static GUEST: &[u8] = include_bytes!(env!("GUEST_ELF"));
 const PARTITION_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_PARTITIONS: usize = 3;
 
-/// `[entry point, private physical base]` for each core, set before the core starts.
+/// `[entry point, private physical base]` for each core. A nonzero base tells the waiting core to go.
 static LAUNCH: [[AtomicU64; 2]; MAX_CORES] = [const { [const { AtomicU64::new(0) }; 2] }; MAX_CORES];
 
 /// Set when hypervisor code itself faults on any core. Isolation can no longer be trusted, so the
@@ -86,28 +86,57 @@ pub fn fatal(what: fmt::Arguments) -> ! {
     arch::halt_forever()
 }
 
-/// Bochs and QEMU exit ports; both are no-ops on real machines, which then reset so that a one-shot
-/// GRUB entry returns to Linux.
+/// Ends the run. Emulators stop at their exit ports; real machines ignore those and reset, so that a
+/// one-shot GRUB entry returns to Linux.
 fn power_off() -> ! {
-    // SAFETY: nothing is left to run.
+    const RESET_CONTROL: u16 = 0xCF9;
+    const KEYBOARD_COMMAND: u16 = 0x64;
+    // SAFETY: nothing is left to run. Each step is a stronger or older way to reset than the last.
     unsafe {
         b"Shutdown".iter().for_each(|b| arch::outb(0x8900, *b));
         arch::outb(0xF4, 0);
         arch::spin_cycles(2_000_000_000);
-        arch::outb(0xCF9, 0x06);
+        arch::outb(RESET_CONTROL, 0x02);
+        arch::spin_cycles(1_000_000);
+        arch::outb(RESET_CONTROL, 0x06);
+        arch::spin_cycles(2_000_000_000);
+        arch::outb(KEYBOARD_COMMAND, 0xFE);
+        arch::spin_cycles(2_000_000_000);
     }
-    arch::halt_forever()
+    cpu::triple_fault()
+}
+
+/// One launch of the test partitions and what should come of it.
+#[derive(Clone, Copy)]
+struct Scenario {
+    name: &'static str,
+    attack: Attack,
+    canary_exits: u64,
+    round_trips: u64,
+    stream_messages: u64,
+    deadline: u64,
+}
+
+impl Scenario {
+    fn new(name: &'static str, attack: Attack) -> Self {
+        // A hang ends only at the deadline, so give it a short one.
+        let deadline = if attack == Attack::Hang { 1_000_000_000 } else { 60_000_000_000 };
+        Self { name, attack, canary_exits: 0, round_trips: 10_000, stream_messages: 20_000, deadline }
+    }
+
+    fn partitions(&self) -> usize {
+        if self.attack == Attack::None { 2 } else { MAX_PARTITIONS }
+    }
 }
 
 fn supervise(fw: &Firmware) -> Result<(), &'static str> {
     println!("BOOT cores={} cmdline=\"{}\"", fw.apic_count, fw.command_line());
+    describe_cpu();
     if !cpu::has_x2apic() {
         return Err("CPU has no x2APIC");
     }
     cpu::silence_legacy_interrupts();
     cpu::init(0);
-    let attack = Attack::parse(fw.option("attack").unwrap_or("none")).ok_or("unknown attack")?;
-    let count = if attack == Attack::None { 2 } else { MAX_PARTITIONS };
     let inject = match fw.option("inject").unwrap_or("none") {
         "none" => Inject::None,
         "bad_host_state" => Inject::BadHostState,
@@ -115,15 +144,76 @@ fn supervise(fw: &Firmware) -> Result<(), &'static str> {
         _ => return Err("unknown fault to inject"),
     };
     INJECT.store(inject as u64, Ordering::Relaxed);
-    let apic = place(fw, count)?;
+    match fw.option("suite") {
+        None => run_one(fw),
+        Some("all") => run_suite(fw),
+        Some(_) => Err("unknown suite"),
+    }
+}
 
-    let plan = plan_memory(fw, count).map_err(describe)?;
-    load_partitions(&plan, fw, attack, &apic)?;
+fn run_one(fw: &Firmware) -> Result<(), &'static str> {
+    let attack = Attack::parse(fw.option("attack").unwrap_or("none")).ok_or("unknown attack")?;
+    let base = Scenario::new("single", attack);
+    let scenario = Scenario {
+        canary_exits: fw.number("canary", 0),
+        round_trips: fw.number("round_trips", base.round_trips),
+        stream_messages: fw.number("stream", base.stream_messages),
+        deadline: fw.number("deadline", base.deadline),
+        ..base
+    };
+    let apic = start_cores(fw, scenario.partitions())?;
+    let plan = execute(fw, &scenario, &apic)?;
+    report(&plan, &scenario)
+}
+
+/// Every scenario in one boot, because a real server takes minutes to restart. The canary is a control:
+/// it passes only if its deliberate exits are counted and the run is judged a failure.
+fn run_suite(fw: &Firmware) -> Result<(), &'static str> {
+    const CANARY_EXITS: u64 = 3;
+    let apic = start_cores(fw, MAX_PARTITIONS)?;
+    let clean = Scenario::new("none", Attack::None);
+    let measured = Scenario { round_trips: fw.number("round_trips", clean.round_trips), stream_messages: fw.number("stream", clean.stream_messages), ..clean };
+    let canary = Scenario { name: "canary", canary_exits: CANARY_EXITS, ..clean };
+    let attacks = Attack::ALL.iter().filter(|(_, attack)| *attack != Attack::None).map(|&(name, attack)| Scenario::new(name, attack));
+    let (mut passed, mut total) = (0, 0);
+    for scenario in [measured, canary].into_iter().chain(attacks) {
+        let plan = execute(fw, &scenario, &apic)?;
+        let verdict = report(&plan, &scenario);
+        let counted = STATUS[1].hot_exits.load(Ordering::Relaxed) == CANARY_EXITS;
+        let pass = if scenario.canary_exits > 0 { verdict.is_err() && counted } else { verdict.is_ok() };
+        println!("SCENARIO {} {}", scenario.name, if pass { "pass" } else { "FAIL" });
+        passed += u32::from(pass);
+        total += 1;
+    }
+    println!("SUITE {passed}/{total}");
+    if passed == total { Ok(()) } else { Err("not every scenario passed") }
+}
+
+fn describe_cpu() {
+    let signature = arch::cpuid(1, 0)[0];
+    let family = (signature >> 8 & 0xf) + (signature >> 20 & 0xff);
+    let model = signature >> 4 & 0xf | signature >> 12 & 0xf0;
+    // Leaf 0x15: TSC = crystal * EBX / EAX. Zero when the CPU does not say.
+    let [denominator, numerator, crystal, _] = if arch::cpuid(0, 0)[0] >= 0x15 { arch::cpuid(0x15, 0) } else { [0; 4] };
+    let tsc_hz = (u64::from(crystal) * u64::from(numerator)).checked_div(denominator.into()).unwrap_or(0);
+    println!("CPU family={family} model={model:#x} stepping={} tsc_hz={tsc_hz} user_wait={}", signature & 0xf, vmx::has_user_wait());
+}
+
+fn start_cores(fw: &Firmware, count: usize) -> Result<[u32; MAX_CORES], &'static str> {
+    let apic = place(fw, count)?;
     for (core, &id) in apic.iter().enumerate().take(count + 1).skip(1) {
         cpu::start(core, id)?;
     }
-    watch(&plan, fw.number("deadline", 60_000_000_000), &apic)?;
-    report(&plan, attack)
+    Ok(apic)
+}
+
+/// Loads the partitions, launches them together and waits for all of them to stop. An error means the
+/// hypervisor or a core failed, not a partition, and nothing further can be trusted to run.
+fn execute(fw: &Firmware, scenario: &Scenario, apic: &[u32]) -> Result<Plan, &'static str> {
+    let plan = plan_memory(fw, scenario.partitions()).map_err(describe)?;
+    load_partitions(&plan, scenario, apic)?;
+    watch(&plan, scenario.deadline, apic)?;
+    Ok(plan)
 }
 
 /// Picks one hyperthread on each of `count` physical cores, none shared with housekeeping. A sibling
@@ -178,17 +268,22 @@ fn plan_memory(fw: &Firmware, count: usize) -> Result<Plan, PlanError> {
     }
 
     for p in 0..count {
-        // SAFETY: core p + 1 has not started, so its tables are ours to fill in.
-        unsafe { (*EPT.get(p + 1)).build(&plan, p)? };
+        // SAFETY: core p + 1 is not running a partition, so its tables are ours. It drops cached
+        // translations before its next launch.
+        unsafe {
+            (*EPT.get(p + 1)).clear();
+            (*EPT.get(p + 1)).build(&plan, p)?;
+        }
     }
-    // SAFETY: built above and never modified again.
+    // SAFETY: built above and not modified again until every partition has stopped.
     let tables: [_; MAX_PARTITIONS] = core::array::from_fn(|p| unsafe { &*EPT.get(p + 1) });
     let audited = audit(&plan, &tables[..count])?;
     println!("AUDIT ok partitions={count} leaves={} hypervisor_bytes={}", audited.leaves, hypervisor.bytes);
     Ok(plan)
 }
 
-fn load_partitions(plan: &Plan, fw: &Firmware, attack: Attack, apic: &[u32]) -> Result<(), &'static str> {
+/// Fills in every partition first and only then releases the cores, so that none sees a peer half loaded.
+fn load_partitions(plan: &Plan, scenario: &Scenario, apic: &[u32]) -> Result<(), &'static str> {
     for link in plan.links() {
         for page in [link.written_by_a, link.written_by_b] {
             // SAFETY: link pages are planned RAM and no partition is running.
@@ -201,7 +296,7 @@ fn load_partitions(plan: &Plan, fw: &Firmware, attack: Attack, apic: &[u32]) -> 
         let link = plan.links()[p.saturating_sub(1)];
         let pages = if p == link.a { (link.written_by_a, link.written_by_b) } else { (link.written_by_b, link.written_by_a) };
         loader::map(memory, pages);
-        let target_pa = match attack {
+        let target_pa = match scenario.attack {
             Attack::ReadHypervisor => (&raw const LAUNCH) as u64,
             _ => plan.memory(0).base,
         };
@@ -209,17 +304,20 @@ fn load_partitions(plan: &Plan, fw: &Firmware, attack: Attack, apic: &[u32]) -> 
             memory,
             BootInfo {
                 role: [Role::Initiator, Role::Responder, Role::Attacker][p],
-                attack,
+                attack: scenario.attack,
                 private_pa: memory.base,
                 target_pa,
                 target_apic_id: apic[1].into(),
-                round_trips: fw.number("round_trips", 10_000),
-                stream_messages: fw.number("stream", 20_000),
-                canary_exits: fw.number("canary", 0),
+                round_trips: scenario.round_trips,
+                stream_messages: scenario.stream_messages,
+                canary_exits: scenario.canary_exits,
             },
         );
         LAUNCH[p + 1][0].store(entry, Ordering::Relaxed);
-        LAUNCH[p + 1][1].store(memory.base, Ordering::Release);
+        STATUS[p + 1].reset();
+    }
+    for p in 0..plan.partitions() {
+        LAUNCH[p + 1][1].store(plan.memory(p).base, Ordering::Release);
     }
     Ok(())
 }
@@ -232,7 +330,21 @@ extern "C" fn ap_main(core: usize) -> ! {
         // SAFETY: raises #UD, which must reach `host_exception`.
         unsafe { core::arch::asm!("ud2") };
     }
-    let private_pa = LAUNCH[core][1].load(Ordering::Acquire);
+    if let Err(why) = vcpu::enter_root(core) {
+        fatal(format_args!("core {core}: {why}"));
+    }
+    partition_loop(core)
+}
+
+/// Waits for a partition, runs it, and comes back here through `await_next_partition` when it stops.
+#[unsafe(no_mangle)]
+extern "C" fn partition_loop(core: usize) -> ! {
+    let private_pa = loop {
+        match LAUNCH[core][1].swap(0, Ordering::AcqRel) {
+            0 => core::hint::spin_loop(),
+            base => break base,
+        }
+    };
     let why = vcpu::run(&Launch { core, entry: LAUNCH[core][0].load(Ordering::Relaxed), private_pa });
     println!("ERROR core {core}: {why}");
     arch::halt_forever()
@@ -308,7 +420,23 @@ impl Relay {
     }
 }
 
-fn report(plan: &Plan, attack: Attack) -> Result<(), &'static str> {
+/// The kind of VM exit that must end each attack. Being stopped for another reason is a failure too.
+fn stopped_by(attack: Attack) -> Option<&'static str> {
+    Some(match attack {
+        Attack::None => return None,
+        Attack::ReadHypervisor | Attack::WritePeer | Attack::WriteInboundLink | Attack::ExecuteLink => "ept_violation",
+        Attack::SendInitIpi | Attack::WriteMtrr => "wrmsr",
+        Attack::PortReset => "port_io",
+        Attack::EnterVmx => "vmx_instruction",
+        Attack::FlushSharedCache => "wbinvd",
+        Attack::DisableCaching | Attack::LeaveLongMode => "control_register",
+        Attack::ForgeWindow | Attack::AbandonWindow => "vmcall",
+        Attack::TripleFault => "triple_fault",
+        Attack::Hang => "nmi_or_exception",
+    })
+}
+
+fn report(plan: &Plan, scenario: &Scenario) -> Result<(), &'static str> {
     let mut healthy = true;
     for p in 0..plan.partitions() {
         let s = &STATUS[p + 1];
@@ -332,9 +460,10 @@ fn report(plan: &Plan, attack: Attack) -> Result<(), &'static str> {
                 get(&s.rip)
             );
         }
-        let expected = if p == 2 && attack != Attack::None { State::Killed } else { State::Done };
-        let clean = p == 2 || (get(&s.code) == 0 && get(&s.hot_exits) == 0 && get(&s.hot_windows) > 0);
-        healthy &= s.state() == expected && clean;
+        healthy &= match p {
+            2 => s.state() == State::Killed && Some(vcpu::reason_name(get(&s.reason))) == stopped_by(scenario.attack),
+            _ => s.state() == State::Done && get(&s.code) == 0 && get(&s.hot_exits) == 0 && get(&s.hot_windows) > 0,
+        };
     }
     if healthy { Ok(()) } else { Err("a partition did not end as expected") }
 }

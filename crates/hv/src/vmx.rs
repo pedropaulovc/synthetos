@@ -139,18 +139,19 @@ pub unsafe fn enter_root(region: *mut u32) -> Result<(), &'static str> {
     }
 }
 
-/// Clears and loads a VMCS.
+/// Clears and loads a VMCS. Clearing comes first: a VMCS left over from an earlier partition is still
+/// active, and its memory may not be written until the CPU has let go of it.
 ///
 /// # Safety
 /// `region` must be a 4 KiB-aligned page owned by this core.
 pub unsafe fn load_vmcs(region: *mut u32) -> Result<(), &'static str> {
     // SAFETY: per the function contract; this core is in VMX root operation.
     unsafe {
-        region.write_volatile(rdmsr(BASIC) as u32 & 0x7fff_ffff);
         let pa = region as u64;
         let mut failed: u8;
         asm!("vmclear [{}]", "setbe {}", in(reg) &pa, out(reg_byte) failed);
         check(failed != 0, "VMCLEAR failed")?;
+        region.write_volatile(rdmsr(BASIC) as u32 & 0x7fff_ffff);
         asm!("vmptrld [{}]", "setbe {}", in(reg) &pa, out(reg_byte) failed);
         check(failed != 0, "VMPTRLD failed")
     }

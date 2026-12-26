@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Drives bare-metal runs on a rented Debian or Ubuntu host that accepts no inbound connections.
+#
+# It follows one branch. For every new commit it builds, measures the ring under Linux, then boots the
+# hypervisor once per line of scripts/metal-runs.txt. Everything goes to the serial console, which the
+# cloud provider can show. At the deadline it powers the machine off, whatever is going on.
+#
+# Runs as root at every boot, from a systemd unit. Usage: metal-agent.sh BRANCH HOURS
+set -uo pipefail
+branch="$1"
+hours="$2"
+source_dir=/opt/synthetos
+state=/var/lib/synthetos
+export HOME=/root PATH="/root/.cargo/bin:$PATH"
+mkdir -p "$state"
+
+say() { echo "AGENT $(date -u +%H:%M:%S) $*" > /dev/console; }
+# Prefixed, so results stand out from kernel messages.
+show() { sed 's/^/AGENT | /' > /dev/console; }
+
+[ -f "$state/deadline" ] || date -d "+$hours hours" +%s > "$state/deadline"
+(
+  while [ "$(date +%s)" -lt "$(cat "$state/deadline")" ]; do sleep 20; done
+  say "deadline reached, powering off"
+  poweroff
+) &
+
+if [ -f "$state/running" ]; then
+  read -r started run < "$state/running"
+  say "back in Linux $(($(date +%s) - started)) s after leaving for run $run"
+  touch "$state/done.$run"
+  rm "$state/running"
+fi
+
+build() {
+  make -C "$source_dir" image > "$state/build.log" 2>&1 && cargo build --release -q --manifest-path "$source_dir/Cargo.toml" -p synthetos-bench
+}
+
+# The hypervisor uses the first physical cores after the boot core, which Linux numbers the same way.
+measure() {
+  lscpu | grep -E 'Model name|Stepping|Socket|NUMA node\(s\)' | show
+  local far
+  for far in 2 12 24 40; do
+    [ "$far" -lt "$(nproc)" ] || continue
+    "$source_dir/target/release/synthetos-bench" 1 "$far" 1000000 2>&1 | show
+  done
+}
+
+leave_for() {
+  local run="$1" cmdline="$2"
+  "$source_dir/scripts/boot-once.sh" "$source_dir/target/x86_64-unknown-none/release/synthetos-hv" "$cmdline" > "$state/boot-once.log" 2>&1 || {
+    say "could not arm run $run"
+    show < "$state/boot-once.log"
+    touch "$state/done.$run"
+    return
+  }
+  say "leaving for run $run: $cmdline"
+  echo "$(date +%s) $run" > "$state/running"
+  sync
+  systemctl reboot
+  sleep infinity
+}
+
+say "up, following $branch until $(date -u -d "@$(cat "$state/deadline")" +%H:%M:%S)"
+while true; do
+  git -C "$source_dir" fetch -q origin "$branch" && git -C "$source_dir" checkout -q -f FETCH_HEAD
+  commit="$(git -C "$source_dir" rev-parse --short HEAD)"
+  if [ ! -f "$state/built.$commit" ]; then
+    say "building $commit"
+    if ! build; then
+      say "build of $commit failed"
+      tail -20 "$state/build.log" | show
+      sleep 60
+      continue
+    fi
+    say "measuring $commit under Linux"
+    measure
+    touch "$state/built.$commit"
+  fi
+  number=0
+  while read -r cmdline; do
+    [ -n "$cmdline" ] || continue
+    number=$((number + 1))
+    [ -f "$state/done.$commit.$number" ] || leave_for "$commit.$number" "$cmdline"
+  done < "$source_dir/scripts/metal-runs.txt"
+  [ -f "$state/idle.$commit" ] || { say "all runs of $commit finished, waiting for a new commit"; touch "$state/idle.$commit"; }
+  sleep 15
+done

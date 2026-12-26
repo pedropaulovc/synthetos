@@ -183,6 +183,13 @@ pub fn report_online(core: usize) {
     ONLINE[core].store(true, Ordering::Release);
 }
 
+/// The last resort for restarting a machine: an exception with no handler to take it.
+pub fn triple_fault() -> ! {
+    let nothing = TableRegister { limit: 0, base: 0 };
+    // SAFETY: resetting the machine is the point.
+    unsafe { asm!("lidt [{}]", "ud2", in(reg) &raw const nothing, options(noreturn)) }
+}
+
 /// Masks the legacy PICs so that nothing can interrupt any core.
 pub fn silence_legacy_interrupts() {
     // SAFETY: masks all 8259 inputs.

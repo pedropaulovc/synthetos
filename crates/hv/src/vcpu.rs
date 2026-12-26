@@ -76,6 +76,15 @@ impl Status {
         }
     }
 
+    /// Only for the housekeeping core, and only while the partition's core is waiting for work.
+    pub fn reset(&self) {
+        for field in [&self.code, &self.exits, &self.cpuid_exits, &self.hot_exits, &self.hot_windows, &self.reason, &self.qualification, &self.guest_physical, &self.rip] {
+            field.store(0, Ordering::Relaxed);
+        }
+        self.hot_start.store(NO_WINDOW, Ordering::Relaxed);
+        self.set(State::Idle);
+    }
+
     fn set(&self, state: State) {
         self.state.store(state as u64, Ordering::Release);
     }
@@ -107,6 +116,7 @@ pub struct Registers {
 unsafe extern "C" {
     fn vm_exit_stub();
     fn vm_launch(boot_info: u64) -> !;
+    fn await_next_partition(core: usize, stack: u64) -> !;
 }
 
 /// MSRs a partition may touch directly. Everything else exits and stops it. Notably absent: the
@@ -142,6 +152,12 @@ pub struct Launch {
     pub private_pa: u64,
 }
 
+/// Enables VT-x on this core. Once per core, before its first partition.
+pub fn enter_root(core: usize) -> Result<(), &'static str> {
+    // SAFETY: the page belongs to this core.
+    unsafe { vmx::enter_root(VMXON.get(core).cast()) }
+}
+
 /// Turns this core over to its partition. Only returns if VT-x refuses.
 pub fn run(launch: &Launch) -> &'static str {
     let status = &STATUS[launch.core];
@@ -159,7 +175,6 @@ fn prepare(launch: &Launch) -> Result<(), &'static str> {
     let core = launch.core;
     // SAFETY: these per-core pages belong to this core.
     let bitmap = unsafe {
-        vmx::enter_root(VMXON.get(core).cast())?;
         vmx::load_vmcs(VMCS.get(core).cast())?;
         &mut (*MSR_BITMAP.get(core)).0
     };
@@ -306,22 +321,32 @@ extern "C" fn vm_exit_handler(regs: &mut Registers) {
         // Success may not be claimed with a window still open; a failing guest may stop at any point.
         (REASON_VMCALL, abi::HYPERCALL_DONE) if window == NO_WINDOW || regs.rbx != 0 => {
             status.code.store(regs.rbx, Ordering::Relaxed);
-            status.set(State::Done);
-            arch::halt_forever();
+            retire(regs.core as usize, State::Done);
         }
-        _ => kill(status, reason),
+        _ => kill(regs.core as usize, reason),
     }
     let next = vmx::read(field::GUEST_RIP) + vmx::read(field::INSTRUCTION_LENGTH);
     let _ = vmx::write(field::GUEST_RIP, next);
 }
 
-fn kill(status: &Status, reason: u64) -> ! {
+fn kill(core: usize, reason: u64) -> ! {
+    let status = &STATUS[core];
     status.reason.store(reason, Ordering::Relaxed);
     status.qualification.store(vmx::read(field::QUALIFICATION), Ordering::Relaxed);
     status.guest_physical.store(vmx::read(field::GUEST_PHYSICAL), Ordering::Relaxed);
     status.rip.store(vmx::read(field::GUEST_RIP), Ordering::Relaxed);
-    status.set(State::Killed);
-    arch::halt_forever()
+    retire(core, State::Killed)
+}
+
+/// Publishes the outcome and sends the core back for more work. Publishing is the last time it touches
+/// anything of the partition's, because the housekeeping core may then reuse the memory.
+///
+/// Registers the guest could write directly (SYSCALL MSRs, counters, the timer) are not scrubbed. Reusing
+/// a core is for test suites; a deployed partition keeps its core until reset.
+fn retire(core: usize, state: State) -> ! {
+    STATUS[core].set(state);
+    // SAFETY: drops this core's exit-handling frames and starts over on its own stack.
+    unsafe { await_next_partition(core, cpu::stack_top(core)) }
 }
 
 fn emulate_cpuid(regs: &mut Registers) {
