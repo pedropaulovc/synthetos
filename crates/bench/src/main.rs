@@ -7,6 +7,7 @@
 //! way and nothing else. Compare the ring against it, not against zero.
 //!
 //! Usage: synthetos-bench CPU_A CPU_B [round_trips]
+//!        synthetos-bench CPU         reports how long UMWAIT and TPAUSE really sleep there
 use core::arch::x86_64::{_mm_lfence, _rdtsc};
 use std::sync::atomic::{AtomicU64, Ordering};
 use synthetos_ring::{Endpoint, LinkPage, RecvError, SLOT_WORDS, SendError};
@@ -110,6 +111,15 @@ fn cycles_per_ns() -> f64 {
 
 fn main() {
     let args: Vec<usize> = std::env::args().skip(1).map(|a| a.parse().expect("numeric argument")).collect();
+    if let [cpu] = args[..] {
+        pin(cpu);
+        assert!(synthetos_ring::wait::supported(), "this CPU has no UMWAIT");
+        let shared = page();
+        for p in synthetos_ring::wait::probe((&raw const *shared).cast()) {
+            println!("PROBE {} shortest={} mean={} limited={}", p.name, p.shortest, p.mean, p.limited);
+        }
+        return;
+    }
     let (cpu_a, cpu_b) = (args[0], args[1]);
     let trips = args.get(2).copied().unwrap_or(2_000_000);
     assert!(trips > 0, "round_trips must be at least 1");

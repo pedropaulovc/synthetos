@@ -209,6 +209,13 @@ pub fn pin_uncore() {
     unsafe { wrmsr(UNCORE_LIMIT, max << 8 | max) };
 }
 
+/// Interrupts waiting in this core's local APIC. Partitions run with interrupts masked, so one would stay pending
+/// for good, and a pending interrupt ends UMWAIT at once.
+pub fn pending_interrupts() -> u32 {
+    const X2APIC_IRR: u32 = 0x820;
+    (0..8).map(|i| (rdmsr(X2APIC_IRR + i) as u32).count_ones()).sum()
+}
+
 /// The last resort for restarting a machine: an exception with no handler to take it.
 pub fn triple_fault() -> ! {
     let nothing = TableRegister { limit: 0, base: 0 };

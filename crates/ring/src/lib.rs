@@ -11,6 +11,8 @@
 //! that rewrites a slot after publishing it can corrupt data but cannot cause a data race.
 #![cfg_attr(not(test), no_std)]
 
+pub mod wait;
+
 use core::sync::atomic::{AtomicU64, Ordering};
 
 pub const SLOTS: usize = 1024;

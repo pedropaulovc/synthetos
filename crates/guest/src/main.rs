@@ -15,8 +15,9 @@ use core::panic::PanicInfo;
 use core::ptr::addr_of_mut;
 use histogram::Histogram;
 use synthetos_abi::{BootInfo, CONSOLE, Console, HYPERCALL_DONE, HYPERCALL_HOT_BEGIN, HYPERCALL_HOT_END, LINK_IN_VA, LINK_OUT_VA, PRIVATE_VA, Role};
+use synthetos_ring::wait::{probe, supported as has_user_wait, tsc};
 use synthetos_ring::{Endpoint, LinkPage, SLOT_WORDS, SendError};
-use wait::{Idle, WaitStats, recv, tsc};
+use wait::{Idle, WaitStats, recv};
 
 global_asm!(".global _start", "_start:", "jmp {}", sym start);
 
@@ -109,7 +110,7 @@ fn initiate(info: &BootInfo) -> Result<(), &'static str> {
     static mut WAKE: Histogram = Histogram::new();
     // SAFETY: single-threaded partition; these are the only references.
     let (rtt, wake) = unsafe { (&mut *addr_of_mut!(RTT), &mut *addr_of_mut!(WAKE)) };
-    let idle = if wait::has_user_wait() { Idle::UserWait } else { Idle::Spin };
+    let idle = if has_user_wait() { Idle::UserWait } else { Idle::Spin };
     let mut link = link();
     let mut stats = WaitStats::default();
 
@@ -120,7 +121,7 @@ fn initiate(info: &BootInfo) -> Result<(), &'static str> {
     let clocks = wait::clocks();
     hypercall(HYPERCALL_HOT_BEGIN, 0);
     for _ in 0..info.canary_exits {
-        wait::has_user_wait();
+        has_user_wait();
     }
     for i in 0..info.round_trips {
         let sent = tsc();
@@ -172,11 +173,17 @@ fn initiate(info: &BootInfo) -> Result<(), &'static str> {
 }
 
 fn respond(info: &BootInfo) -> Result<(), &'static str> {
-    let idle = if wait::has_user_wait() { Idle::UserWait } else { Idle::Spin };
+    let idle = if has_user_wait() { Idle::UserWait } else { Idle::Spin };
     let mut link = link();
     let mut stats = WaitStats::default();
 
     recv(&mut link, Idle::Spin, &mut stats, |_| ()).map_err(|_| CORRUPT)?;
+    if idle == Idle::UserWait {
+        // The initiator is waiting for our reply, so nothing writes to the doorbell now.
+        for p in probe(link.doorbell()) {
+            log!("PROBE {} shortest={} mean={} limited={}", p.name, p.shortest, p.mean, p.limited);
+        }
+    }
     hypercall(HYPERCALL_HOT_BEGIN, 0);
     send(&mut link, &[u64::MAX])?;
     for _ in 0..info.round_trips {

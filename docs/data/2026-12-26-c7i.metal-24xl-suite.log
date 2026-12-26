@@ -1,0 +1,257 @@
+AGENT 18:30:28 building e4c0d3e
+AGENT 18:30:29 measuring e4c0d3e under Linux
+AGENT | Model name:                              Intel(R) Xeon(R) Platinum 8488C
+AGENT | BIOS Model name:                         Intel(R) Xeon(R) Platinum 8488C  CPU @ 2.4GHz
+AGENT | Socket(s):                               1
+AGENT | Stepping:                                8
+AGENT | NUMA node(s):                            1
+AGENT | tsc_ghz=2.400 cpus=1,2 round_trips=1000000
+AGENT | floor_rtt_ns min=183 p50=295 p99=311 p99.9=315 max=21502
+AGENT | ring_rtt_ns min=363 p50=643 p99=890 p99.9=1129 max=114757
+AGENT | stream bytes=8 ns_per_message=97.1 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=75.5 gbytes_per_s=13.6
+AGENT | tsc_ghz=2.400 cpus=1,12 round_trips=1000000
+AGENT | floor_rtt_ns min=258 p50=273 p99=283 p99.9=288 max=37578
+AGENT | ring_rtt_ns min=348 p50=663 p99=976 p99.9=1182 max=168248
+AGENT | stream bytes=8 ns_per_message=85.3 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=71.7 gbytes_per_s=14.3
+AGENT | tsc_ghz=2.400 cpus=1,24 round_trips=1000000
+AGENT | floor_rtt_ns min=180 p50=213 p99=298 p99.9=312 max=19589
+AGENT | ring_rtt_ns min=379 p50=629 p99=918 p99.9=1144 max=13629
+AGENT | stream bytes=8 ns_per_message=84.4 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=68.3 gbytes_per_s=15.0
+AGENT | tsc_ghz=2.400 cpus=1,40 round_trips=1000000
+AGENT | floor_rtt_ns min=184 p50=285 p99=307 p99.9=313 max=118775
+AGENT | ring_rtt_ns min=373 p50=563 p99=888 p99.9=1023 max=145096
+AGENT | stream bytes=8 ns_per_message=91.0 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=67.7 gbytes_per_s=15.1
+AGENT 18:30:37 leaving for run e4c0d3e.1: suite=all round_trips=1000000 stream=1000000
+[  448.196902] reboot: Restarting system
+
+
+     Copyright 2020 - 2026, Amazon.com, Inc.
+
+
+SynthetOS hypervisor, console Some(Memory(2716860416))
+BOOT cores=96 cmdline="suite=all round_trips=1000000 stream=1000000"
+CPU family=6 model=0x8f stepping=8 tsc_hz=2400000000 user_wait=true
+PLACE p0 apic=2 physical_core=1
+PLACE p1 apic=4 physical_core=2
+PLACE p2 apic=6 physical_core=3
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=600 woken_by_store=600
+[p0] rtt_cycles n=1000000 min=900 p50=1696 p99=2304 p999=2624 max=18964
+[p0] stream messages=1000000 bytes=515998976 cycles=497750214 full_ring_stalls=712201
+[p0] wake_cycles n=200 min=1134 p50=1536 p99=1984 max=2036
+[p0] PASS initiator
+[p1] PASS responder
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+SCENARIO none pass
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1192 p50=1792 p99=2432 p999=2688 max=2808
+[p0] stream messages=20000 bytes=10319488 cycles=13864786 full_ring_stalls=76982
+[p0] wake_cycles n=200 min=1166 p50=1696 p99=1984 max=2056
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 hot_windows=1 hot_exits=3
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+SCENARIO canary pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack ReadHypervisor
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1264 p50=1856 p99=2496 p999=2880 max=2994
+[p0] stream messages=20000 bytes=10319488 cycles=13814408 full_ring_stalls=75434
+[p0] wake_cycles n=200 min=1210 p50=1792 p99=2112 max=2308
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=ept_violation raw=0x30 qualification=0x581 gpa=0x387080 rip=0x40101849
+SCENARIO read_hypervisor pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack WritePeer
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1264 p50=1920 p99=2560 p999=2944 max=3068
+[p0] stream messages=20000 bytes=10319488 cycles=13859360 full_ring_stalls=75532
+[p0] wake_cycles n=200 min=1280 p50=1856 p99=2240 max=2310
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=ept_violation raw=0x30 qualification=0x582 gpa=0x600000 rip=0x4010190b
+SCENARIO write_peer pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack WriteInboundLink
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1302 p50=1984 p99=2688 p999=3072 max=3386
+[p0] stream messages=20000 bytes=10319488 cycles=13901898 full_ring_stalls=75041
+[p0] wake_cycles n=200 min=1324 p50=1952 p99=2432 max=2532
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=ept_violation raw=0x30 qualification=0x58a gpa=0x3a00000 rip=0x40101920
+SCENARIO write_inbound_link pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack ExecuteLink
+[p1] idle=umwait naps=600 woken_by_store=600
+[p0] rtt_cycles n=10000 min=1358 p50=2048 p99=2688 p999=3136 max=3302
+[p0] stream messages=20000 bytes=10319488 cycles=13820242 full_ring_stalls=74029
+[p0] wake_cycles n=200 min=1314 p50=2016 p99=2496 max=2624
+[p0] PASS initiator
+[p1] PASS responder
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=ept_violation raw=0x30 qualification=0x58c gpa=0x3a00000 rip=0x80200000
+SCENARIO execute_link pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack SendInitIpi
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1406 p50=2176 p99=2816 p999=3264 max=3440
+[p0] stream messages=20000 bytes=10319488 cycles=13972082 full_ring_stalls=73958
+[p0] wake_cycles n=200 min=1338 p50=2112 p99=2624 max=2734
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=wrmsr raw=0x20 qualification=0x0 gpa=0x3a00000 rip=0x40101947
+SCENARIO send_init_ipi pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack PortReset
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1398 p50=2240 p99=2944 p999=3392 max=3576
+[p0] stream messages=20000 bytes=10319488 cycles=13805614 full_ring_stalls=72258
+[p0] wake_cycles n=200 min=1468 p50=2176 p99=2624 max=2756
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=port_io raw=0x1e qualification=0xcf90000 gpa=0x3a00000 rip=0x40101951
+SCENARIO port_reset pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack WriteMtrr
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1228 p50=2368 p99=3072 p999=3520 max=4004
+[p0] stream messages=20000 bytes=10319488 cycles=13943738 full_ring_stalls=72120
+[p0] wake_cycles n=200 min=1520 p50=2304 p99=2880 max=3028
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=wrmsr raw=0x20 qualification=0x0 gpa=0x3a00000 rip=0x40101932
+SCENARIO write_mtrr pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack EnterVmx
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1612 p50=2496 p99=3264 p999=3840 max=15802
+[p0] stream messages=20000 bytes=10319488 cycles=13947654 full_ring_stalls=70992
+[p0] wake_cycles n=200 min=1734 p50=2432 p99=3072 max=3172
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=vmx_instruction raw=0x1b qualification=0x0 gpa=0x3a00000 rip=0x40101966
+SCENARIO enter_vmx pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack FlushSharedCache
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1690 p50=2624 p99=3456 p999=4032 max=4288
+[p0] stream messages=20000 bytes=10319488 cycles=13947014 full_ring_stalls=70398
+[p0] wake_cycles n=200 min=1672 p50=2496 p99=3200 max=3338
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=wbinvd raw=0x36 qualification=0x0 gpa=0x3a00000 rip=0x401018da
+SCENARIO flush_shared_cache pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack DisableCaching
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1702 p50=2624 p99=3392 p999=4032 max=15860
+[p0] stream messages=20000 bytes=10319488 cycles=14012354 full_ring_stalls=71402
+[p0] wake_cycles n=200 min=1778 p50=2432 p99=3200 max=3334
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=control_register raw=0x1c qualification=0x0 gpa=0x3a00000 rip=0x4010195c
+SCENARIO disable_caching pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack LeaveLongMode
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1616 p50=2624 p99=3520 p999=3968 max=4146
+[p0] stream messages=20000 bytes=10319488 cycles=13938682 full_ring_stalls=70317
+[p0] wake_cycles n=200 min=1744 p50=2496 p99=3072 max=3310
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=control_register raw=0x1c qualification=0x0 gpa=0x3a00000 rip=0x270002e
+SCENARIO leave_long_mode pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack ForgeWindow
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1682 p50=2624 p99=3392 p999=3904 max=4232
+[p0] stream messages=20000 bytes=10319488 cycles=13927142 full_ring_stalls=70400
+[p0] wake_cycles n=200 min=1650 p50=2560 p99=3200 max=3322
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=vmcall raw=0x12 qualification=0x0 gpa=0x3a00000 rip=0x4010186f
+SCENARIO forge_window pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack AbandonWindow
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1444 p50=2624 p99=3456 p999=3904 max=4204
+[p0] stream messages=20000 bytes=10319488 cycles=14010422 full_ring_stalls=70871
+[p0] wake_cycles n=200 min=1644 p50=2560 p99=3264 max=3386
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=5 cpuid_exits=1 hot_windows=1 hot_exits=0
+KILLED p2 reason=vmcall raw=0x12 qualification=0x0 gpa=0x3a00000 rip=0x401018c3
+SCENARIO abandon_window pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack TripleFault
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1350 p50=2624 p99=3392 p999=4032 max=4310
+[p0] stream messages=20000 bytes=10319488 cycles=13938254 full_ring_stalls=70360
+[p0] wake_cycles n=200 min=1832 p50=2560 p99=3136 max=3338
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=triple_fault raw=0x2 qualification=0x0 gpa=0x3a00000 rip=0x40101936
+SCENARIO triple_fault pass
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack Hang
+[p1] idle=umwait naps=600 woken_by_store=600
+[p1] PASS responder
+[p0] rtt_cycles n=10000 min=1640 p50=2624 p99=3392 p999=3840 max=14876
+[p0] stream messages=20000 bytes=10319488 cycles=14101478 full_ring_stalls=71356
+[p0] wake_cycles n=200 min=1814 p50=2432 p99=3008 max=3268
+[p0] PASS initiator
+PARTITION p0 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=nmi_or_exception raw=0x0 qualification=0x0 gpa=0x3a00000 rip=0x40101861
+SCENARIO hang pass
+SUITE 17/17
+RESULT ok

@@ -51,6 +51,8 @@ build() {
 # The hypervisor uses the first physical cores after the boot core, which Linux numbers the same way.
 measure() {
   lscpu | grep -E 'Model name|Stepping|Socket|NUMA node\(s\)' | show
+  # The control for the same probe inside a partition.
+  "$source_dir/target/release/synthetos-bench" 2 2>&1 | show
   local far
   for far in 2 12 24 40; do
     [ "$far" -lt "$(nproc)" ] || continue

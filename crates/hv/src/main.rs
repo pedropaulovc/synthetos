@@ -490,11 +490,12 @@ fn report(plan: &Plan, scenario: &Scenario) -> Result<(), &'static str> {
         let s = &STATUS[p + 1];
         let get = |v: &AtomicU64| v.load(Ordering::Relaxed);
         println!(
-            "PARTITION p{p} state={:?} code={} exits={} cpuid_exits={} hot_windows={} hot_exits={}",
+            "PARTITION p{p} state={:?} code={} exits={} cpuid_exits={} pending={} hot_windows={} hot_exits={}",
             s.state(),
             get(&s.code),
             get(&s.exits),
             get(&s.cpuid_exits),
+            get(&s.pending),
             get(&s.hot_windows),
             get(&s.hot_exits)
         );

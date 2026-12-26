@@ -1,5 +1,6 @@
 //! Waiting for a peer without leaving the partition: spin briefly, then UMWAIT on its doorbell.
 use core::arch::asm;
+use synthetos_ring::wait::{Depth, monitor, sleep_until_store, tsc};
 use synthetos_ring::{Endpoint, Payload, RecvError};
 
 const SPINS: u32 = 2_000;
@@ -23,18 +24,6 @@ pub struct WaitStats {
     pub slept_cycles: u64,
 }
 
-pub fn tsc() -> u64 {
-    // SAFETY: LFENCE orders RDTSC after earlier loads; neither has side effects.
-    unsafe {
-        asm!("lfence", options(nostack, preserves_flags));
-        core::arch::x86_64::_rdtsc()
-    }
-}
-
-pub fn has_user_wait() -> bool {
-    core::arch::x86_64::__cpuid_count(7, 0).ecx & (1 << 5) != 0
-}
-
 /// Receives one message, waiting as long as it takes.
 pub fn recv<R>(link: &mut Endpoint, idle: Idle, stats: &mut WaitStats, mut consume: impl FnMut(Payload<'_>) -> R) -> Result<R, RecvError> {
     loop {
@@ -48,15 +37,14 @@ pub fn recv<R>(link: &mut Endpoint, idle: Idle, stats: &mut WaitStats, mut consu
             continue;
         }
         loop {
-            // SAFETY: the doorbell is mapped, write-back memory.
-            unsafe { asm!("umonitor {}", in(reg) link.doorbell(), options(nostack)) };
+            monitor(link.doorbell());
             // Re-check after arming: a store that landed before UMONITOR would not wake us.
             match link.try_recv(&mut consume) {
                 Err(RecvError::Empty) => {}
                 other => return other,
             }
             let asleep = tsc();
-            nap(asleep + NAP_CYCLES);
+            sleep_until_store(asleep + NAP_CYCLES, Depth::Deep);
             let slept = tsc() - asleep;
             stats.naps += 1;
             stats.slept_cycles += slept;
@@ -70,12 +58,6 @@ pub fn recv<R>(link: &mut Endpoint, idle: Idle, stats: &mut WaitStats, mut consu
             }
         }
     }
-}
-
-/// Sleeps in C0.2 until the monitored line changes, `deadline` passes, or the CPU decides to wake.
-fn nap(deadline: u64) {
-    // SAFETY: UMWAIT only pauses this core.
-    unsafe { asm!("umwait ecx", in("ecx") 0, in("eax") deadline as u32, in("edx") (deadline >> 32) as u32, options(nostack)) };
 }
 
 /// APERF and MPERF: cycles at the real and at the nominal clock. Zero if the CPU has no such counters.

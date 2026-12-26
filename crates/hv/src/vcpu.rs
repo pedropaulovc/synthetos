@@ -40,6 +40,8 @@ pub struct Status {
     pub code: AtomicU64,
     pub exits: AtomicU64,
     pub cpuid_exits: AtomicU64,
+    /// Interrupts pending on the core at launch.
+    pub pending: AtomicU64,
     pub hot_start: AtomicU64,
     pub hot_exits: AtomicU64,
     pub hot_windows: AtomicU64,
@@ -56,6 +58,7 @@ impl Status {
             code: AtomicU64::new(0),
             exits: AtomicU64::new(0),
             cpuid_exits: AtomicU64::new(0),
+            pending: AtomicU64::new(0),
             hot_start: AtomicU64::new(NO_WINDOW),
             hot_exits: AtomicU64::new(0),
             hot_windows: AtomicU64::new(0),
@@ -79,8 +82,8 @@ impl Status {
     /// Only for the housekeeping core, and only while the partition's core is waiting for work.
     pub fn reset(&self) {
         // Destructured so that a new field cannot be forgotten here.
-        let Self { state: _, code, exits, cpuid_exits, hot_start, hot_exits, hot_windows, reason, qualification, guest_physical, rip } = self;
-        for field in [code, exits, cpuid_exits, hot_exits, hot_windows, reason, qualification, guest_physical, rip] {
+        let Self { state: _, code, exits, cpuid_exits, pending, hot_start, hot_exits, hot_windows, reason, qualification, guest_physical, rip } = self;
+        for field in [code, exits, cpuid_exits, pending, hot_exits, hot_windows, reason, qualification, guest_physical, rip] {
             field.store(0, Ordering::Relaxed);
         }
         hot_start.store(NO_WINDOW, Ordering::Relaxed);
@@ -168,6 +171,7 @@ pub fn run(launch: &Launch) -> &'static str {
         status.set(State::Failed);
         return why;
     }
+    status.pending.store(cpu::pending_interrupts().into(), Ordering::Relaxed);
     status.set(State::Running);
     // SAFETY: `prepare` loaded a complete VMCS whose EPT confines the guest to its plan.
     unsafe { vm_launch(PRIVATE_VA + BOOT_INFO) }
