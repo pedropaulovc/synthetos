@@ -10,19 +10,6 @@ mb2_start:
     .long 8
 mb2_end:
 
-# Progress marks for a machine that dies before the console is up. COM1 as the firmware or GRUB left it.
-.macro mark code
-    movl $100000, %ecx              # wait for room, but never forever
-8:  movw $0x3FD, %dx
-    inb %dx, %al
-    testb $0x20, %al
-    jnz 9f
-    loop 8b
-9:  movw $0x3F8, %dx
-    movb $\code, %al
-    outb %al, %dx
-.endm
-
 .section .text.boot, "ax"
 .code32
 .global _start
@@ -32,7 +19,6 @@ _start:
     movl %ebx, %edi
     movl %eax, %esi
     movl $boot_stack_top, %esp
-    mark 0x31
 
     # Identity-map the first 4 GiB with 2 MiB pages.
     movl $boot_pds, %ebx
@@ -52,9 +38,7 @@ _start:
     loop 2b
     movl $boot_pdpt + 3, boot_pml4
 
-    mark 0x32
     call enter_long_mode
-    mark 0x33
     lgdtl boot_gdtr
     ljmpl $0x08, $bsp_long
 
@@ -84,7 +68,6 @@ bsp_long:
     movw %ax, %gs
     movl %edi, %edi
     movl %esi, %esi
-    mark 0x34
     movq $boot_stack_top, %rsp
     xorl %ebp, %ebp
     call bsp_main
@@ -150,6 +133,7 @@ ap_boot_core:  .quad 0
 .global boot_pml4
 boot_pml4: .skip 4096
 boot_pdpt: .skip 4096
+.global boot_pds
 boot_pds:  .skip 16384
 boot_stack: .skip 65536
 boot_stack_top:

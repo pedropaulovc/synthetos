@@ -27,17 +27,21 @@ partition could turn paging off and carry on in 32-bit mode, still confined but 
 Unrestricted guest is now off and those control bits are locked. EPT entries also ignore the guest's PAT, so its
 page tables cannot make shared memory uncacheable.
 
+**6. The console is wherever the firmware says.** AWS metal servers have no UART at the classic COM1 port. Theirs is
+a PCI device in memory, named by the ACPI SPCR table. The first two hardware runs printed their whole report to a
+port that does not exist. The hypervisor now reads SPCR and uses COM1 only as a fallback.
+
 ## Claims to restate
 
-**6. "Zero VM exits" holds for the hot path only.** CPUID, INVD, XSETBV and the VMX instructions always
+**7. "Zero VM exits" holds for the hot path only.** CPUID, INVD, XSETBV and the VMX instructions always
 exit on Intel. A partition here takes one CPUID exit at start-up. What is tested is zero exits between two
 markers, with a control run that causes exits on purpose and must fail.
 
-**7. Nested page walks shrink; they do not go away.** EPT is what isolates the partitions, so it cannot be
+**8. Nested page walks shrink; they do not go away.** EPT is what isolates the partitions, so it cannot be
 dropped. With *g* guest and *h* host levels a TLB miss costs up to (g+1)(h+1)−1 memory references: 24 with
 4 KiB pages at both levels, 15 with 2 MiB, 8 with 1 GiB.
 
-**8. Sub-100 ns ping-pong is below the hardware floor on both server CPUs measured so far.** Two threads on
+**9. Sub-100 ns ping-pong is below the hardware floor on both server CPUs measured so far.** Two threads on
 a two-vCPU cloud VM, 2 million round trips per run. The VM moved to a newer host between the two sessions:
 
 | Median round trip | Ice Lake (3 runs) | Emerald Rapids (5 runs) |
@@ -52,7 +56,7 @@ the cache-line floor on the same cores.** The ring is at 2.1× to 3.0× because 
 (payload, descriptor, cursor). Putting small payloads in the descriptor line is the obvious first layout for the
 optimizer to discover.
 
-**9. "Formally verified" currently means two components.** Kani proves, for all 64-bit inputs, that an
+**10. "Formally verified" currently means two components.** Kani proves, for all 64-bit inputs, that an
 accepted plan never lets two partitions write the same frame or reach the hypervisor (up to three
 partitions and two links), and that no descriptor or cursor written by a hostile peer escapes the arena.
 Deleting one overlap check makes the first proof fail. The EPT builder is checked by an audit at every
@@ -60,19 +64,19 @@ boot, not proved. The VMCS setup, assembly and exit handler are only tested.
 
 ## Before Phase 3
 
-**10. Two systems now overlap the thesis and belong in the baselines.**
+**11. Two systems now overlap the thesis and belong in the baselines.**
 [zapOS](https://arxiv.org/abs/2612.26896) (December 2026) lets an agent replace kernel policies at run time
 on Linux and on Asterinas. [Wayfinder](https://arxiv.org/abs/2603.23425) (EuroSys '26) searches Unikraft and
 Linux configurations. Neither changes data layouts, which is the part of the proposal still unclaimed.
 
-**11. SPECrate may have little to win.** Wayfinder got 1.24× on Nginx but 1.02× on the compute-bound NAS
+**12. SPECrate may have little to win.** Wayfinder got 1.24× on Nginx but 1.02× on the compute-bound NAS
 benchmarks. If the same holds here, SPECrate cannot carry the headline result.
 
-**12. The cost function needs guards.** In zapOS's search, one policy scored 31× by switching off a memory
+**13. The cost function needs guards.** In zapOS's search, one policy scored 31× by switching off a memory
 limit. `J(θ)` as written would promote that. Correctness checks have to be part of the evaluation.
 
-**13. 50 ms per evaluation is too short for p99.9.** At 100,000 requests per second, 50 ms contains five
+**14. 50 ms per evaluation is too short for p99.9.** At 100,000 requests per second, 50 ms contains five
 samples beyond p99.9. Use short runs to reject candidates and long runs to rank the survivors.
 
-**14. Budget for more system calls.** The proposal cites Junction for a subset of about 60. The Junction paper
+**15. Budget for more system calls.** The proposal cites Junction for a subset of about 60. The Junction paper
 reports 126.

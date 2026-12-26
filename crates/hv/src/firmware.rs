@@ -2,6 +2,7 @@
 //!
 //! Firmware tables are often wrong. Every read is checked, and a table that does not parse is an error
 //! to report, never a panic.
+use crate::serial::Uart;
 use synthetos_plan::Extent;
 
 pub const MAX_CORES: usize = 16;
@@ -59,32 +60,76 @@ fn find_table(root: u64, width: usize, signature: &[u8; 4]) -> Option<&'static [
     pointers.filter_map(|pointer| acpi_table(address(pointer)).ok()).find(|table| table.starts_with(signature))
 }
 
-impl Firmware {
+const COMMAND_LINE: u32 = 1;
+const MEMORY_MAP: u32 = 6;
+const ACPI_1_RSDP: u32 = 14;
+const ACPI_2_RSDP: u32 = 15;
+
+/// What the multiboot2 loader left in memory.
+pub struct BootInformation(&'static [u8]);
+
+impl BootInformation {
     /// # Safety
     /// `magic` and `info` must be the values the bootloader passed in EAX and EBX.
-    pub unsafe fn read(magic: u32, info: u64) -> Result<Self, &'static str> {
+    pub unsafe fn new(magic: u32, info: u64) -> Result<Self, &'static str> {
         if magic != MB2_MAGIC {
             return Err("not started by a multiboot2 loader");
         }
-        let mut fw = Self { ram: [Extent::EMPTY; 32], ram_count: 0, apic_ids: [0; 512], apic_count: 0, command_line: [0; 256], command_line_len: 0 };
         // SAFETY: the loader guarantees total_size bytes at `info`.
-        let info = unsafe { bytes(info, u64::from(u32_at(bytes(info, 8)?, 0)?))? };
-        let mut rsdp = None;
-        let mut at = 8;
-        while at + 8 <= info.len() {
-            let (kind, size) = (u32_at(info, at)?, u32_at(info, at + 4)? as usize);
-            let body = info.get(at + 8..at + size).ok_or(TRUNCATED)?;
+        Ok(Self(unsafe { bytes(info, u64::from(u32_at(bytes(info, 8)?, 0)?))? }))
+    }
+
+    /// `(kind, contents)` of each tag. Ends after the first malformed one.
+    fn tags(&self) -> impl Iterator<Item = Result<(u32, &'static [u8]), &'static str>> {
+        let mut rest = self.0.get(8..).unwrap_or(&[]);
+        core::iter::from_fn(move || {
+            const END: u32 = 0;
+            let kind = u32_at(rest, 0).ok().filter(|&kind| kind != END)?;
+            let size = u32_at(rest, 4).unwrap_or(0) as usize;
+            let body = rest.get(8..size).ok_or(TRUNCATED);
+            rest = if body.is_ok() { rest.get(size.next_multiple_of(8)..).unwrap_or(&[]) } else { &[] };
+            Some(body.map(|body| (kind, body)))
+        })
+    }
+
+    /// Servers place some tables above 4 GiB. Unreadable ones are skipped.
+    fn acpi_table(&self, signature: &[u8; 4]) -> Option<&'static [u8]> {
+        let rsdp = |wanted| self.tags().flatten().find(|(kind, _)| *kind == wanted).map(|(_, body)| body);
+        let rsdp = rsdp(ACPI_2_RSDP).or_else(|| rsdp(ACPI_1_RSDP))?;
+        let xsdt = if *rsdp.get(15)? >= 2 { u64_at(rsdp, 24).ok()? } else { 0 };
+        let rsdt = u64::from(u32_at(rsdp, 16).ok()?);
+        find_table(xsdt, 8, signature).or_else(|| find_table(rsdt, 4, signature))
+    }
+
+    /// The console the firmware uses, from the ACPI serial port console redirection table.
+    pub fn console(&self) -> Option<Uart> {
+        const SYSTEM_MEMORY: u8 = 0;
+        const SYSTEM_IO: u8 = 1;
+        let table = self.acpi_table(b"SPCR")?;
+        let (space, width) = (*table.get(40)?, *table.get(41)?);
+        match (space, width, u64_at(table, 44).ok()?) {
+            (_, _, 0) => None,
+            (SYSTEM_MEMORY, 8, address) if address < MAPPED => Some(Uart::Memory(address)),
+            (SYSTEM_IO, _, port) => u16::try_from(port).ok().map(Uart::Port),
+            _ => None,
+        }
+    }
+}
+
+impl Firmware {
+    pub fn read(boot: &BootInformation) -> Result<Self, &'static str> {
+        let mut fw = Self { ram: [Extent::EMPTY; 32], ram_count: 0, apic_ids: [0; 512], apic_count: 0, command_line: [0; 256], command_line_len: 0 };
+        for tag in boot.tags() {
+            let (kind, body) = tag?;
             match kind {
-                0 => break,
-                1 => fw.copy_command_line(body),
-                6 => fw.read_memory_map(body)?,
-                14 => rsdp = rsdp.or(Some(body)),
-                15 => rsdp = Some(body),
+                COMMAND_LINE => fw.copy_command_line(body),
+                MEMORY_MAP => fw.read_memory_map(body)?,
                 _ => {}
             }
-            at += size.next_multiple_of(8);
         }
-        fw.read_cores(rsdp.ok_or("no ACPI RSDP")?)?;
+        // Only the MADT matters here.
+        let madt = boot.acpi_table(b"APIC").ok_or("no readable MADT")?;
+        fw.read_madt(madt.get(44..).ok_or(TRUNCATED)?)?;
         Ok(fw)
     }
 
@@ -115,15 +160,6 @@ impl Firmware {
             }
         }
         Ok(())
-    }
-
-    fn read_cores(&mut self, rsdp: &[u8]) -> Result<(), &'static str> {
-        let revision = *rsdp.get(15).ok_or(TRUNCATED)?;
-        let xsdt = if revision >= 2 { u64_at(rsdp, 24)? } else { 0 };
-        let rsdt = u64::from(u32_at(rsdp, 16)?);
-        // Servers place some tables above 4 GiB. Only the MADT matters here, so unreadable ones are skipped.
-        let madt = find_table(xsdt, 8, b"APIC").or_else(|| find_table(rsdt, 4, b"APIC")).ok_or("no readable MADT")?;
-        self.read_madt(madt.get(44..).ok_or(TRUNCATED)?)
     }
 
     fn read_madt(&mut self, mut entries: &[u8]) -> Result<(), &'static str> {

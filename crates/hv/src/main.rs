@@ -18,7 +18,7 @@ use core::arch::global_asm;
 use core::fmt;
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use firmware::{Firmware, MAX_CORES};
+use firmware::{BootInformation, Firmware, MAX_CORES};
 use synthetos_abi::{Attack, BootInfo, CONSOLE, Console, Role};
 use synthetos_plan::{Extent, FRAME, Link, Plan, PlanError, audit};
 use vcpu::{EPT, Launch, STATUS, State};
@@ -69,10 +69,12 @@ unsafe extern "C" {
 
 #[unsafe(no_mangle)]
 extern "C" fn bsp_main(info: u64, magic: u32) -> ! {
-    serial::init();
-    println!("\nSynthetOS hypervisor");
     // SAFETY: register values straight from the entry stub.
-    let result = unsafe { Firmware::read(magic, info) }.and_then(|fw| supervise(&fw));
+    let boot = unsafe { BootInformation::new(magic, info) };
+    let console = boot.as_ref().ok().and_then(BootInformation::console);
+    serial::init(console);
+    println!("\nSynthetOS hypervisor, console {console:?}");
+    let result = boot.and_then(|boot| Firmware::read(&boot)).and_then(|fw| supervise(&fw));
     let verdict = if result == Ok(()) { "ok" } else { "failed" };
     if let Err(why) = result {
         println!("ERROR {why}");
@@ -99,6 +101,7 @@ pub fn fatal(what: fmt::Arguments) -> ! {
 fn power_off() -> ! {
     const RESET_CONTROL: u16 = 0xCF9;
     const KEYBOARD_COMMAND: u16 = 0x64;
+    serial::drain();
     // SAFETY: nothing is left to run. Each step is a stronger or older way to reset than the last.
     unsafe {
         b"Shutdown".iter().for_each(|b| arch::outb(0x8900, *b));
