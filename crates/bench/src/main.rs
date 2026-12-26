@@ -8,8 +8,8 @@
 //!
 //! Usage: synthetos-bench CPU_A CPU_B [round_trips]
 //!        synthetos-bench CPU         reports how long UMWAIT and TPAUSE really sleep there
-use core::arch::x86_64::{_mm_lfence, _rdtsc};
 use std::sync::atomic::{AtomicU64, Ordering};
+use synthetos_ring::wait::{probe, supported, tsc};
 use synthetos_ring::{Endpoint, LinkPage, RecvError, SLOT_WORDS, SendError};
 
 const STREAM: u64 = 4_000_000;
@@ -21,14 +21,6 @@ fn pin(cpu: usize) {
         let mut set: libc::cpu_set_t = std::mem::zeroed();
         libc::CPU_SET(cpu, &mut set);
         assert_eq!(libc::sched_setaffinity(0, size_of_val(&set), &set), 0, "cannot pin to cpu {cpu}");
-    }
-}
-
-fn now() -> u64 {
-    // SAFETY: no side effects.
-    unsafe {
-        _mm_lfence();
-        _rdtsc()
     }
 }
 
@@ -78,10 +70,10 @@ fn floor(cpu_a: usize, cpu_b: usize, trips: usize) -> Vec<u64> {
         let measured = s.spawn(|| {
             pin(cpu_a);
             let round_trip = |i| {
-                let start = now();
+                let start = tsc();
                 ping.0.store(i, Ordering::Release);
                 wait_for(&pong, i);
-                now() - start
+                tsc() - start
             };
             (1..=trips as u64).map(round_trip).collect()
         });
@@ -104,18 +96,23 @@ fn raw_ns() -> u64 {
 }
 
 fn cycles_per_ns() -> f64 {
-    let (wall, start) = (raw_ns(), now());
-    while raw_ns() - wall < 200_000_000 {}
-    (now() - start) as f64 / (raw_ns() - wall) as f64
+    let (wall, start) = (raw_ns(), tsc());
+    loop {
+        let (elapsed, cycles) = (raw_ns() - wall, tsc() - start);
+        if elapsed >= 200_000_000 {
+            return cycles as f64 / elapsed as f64;
+        }
+    }
 }
 
 fn main() {
     let args: Vec<usize> = std::env::args().skip(1).map(|a| a.parse().expect("numeric argument")).collect();
     if let [cpu] = args[..] {
         pin(cpu);
-        assert!(synthetos_ring::wait::supported(), "this CPU has no UMWAIT");
+        assert!(supported(), "this CPU has no UMWAIT");
         let shared = page();
-        for p in synthetos_ring::wait::probe((&raw const *shared).cast()) {
+        // SAFETY: just checked, and `shared` is a live allocation.
+        for p in unsafe { probe((&raw const *shared).cast()) } {
             println!("PROBE {} shortest={} mean={} limited={}", p.name, p.shortest, p.mean, p.limited);
         }
         return;
@@ -146,19 +143,19 @@ fn main() {
             let mut ep = Endpoint::new(&a, &b);
             let mut rtt = Vec::with_capacity(trips);
             for i in 0..trips as u64 {
-                let start = now();
+                let start = tsc();
                 send(&mut ep, &[i]);
                 recv(&mut ep);
-                rtt.push(now() - start);
+                rtt.push(tsc() - start);
             }
             let streams = [1, SLOT_WORDS].map(|words| {
                 let payload = vec![7; words];
-                let start = now();
+                let start = tsc();
                 for _ in 0..STREAM {
                     send(&mut ep, &payload);
                 }
                 recv(&mut ep);
-                (words * 8, (now() - start) as f64 / rate / STREAM as f64)
+                (words * 8, (tsc() - start) as f64 / rate / STREAM as f64)
             });
             (rtt, streams)
         })

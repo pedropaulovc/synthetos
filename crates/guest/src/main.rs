@@ -14,7 +14,7 @@ use core::fmt::{self, Write};
 use core::panic::PanicInfo;
 use core::ptr::addr_of_mut;
 use histogram::Histogram;
-use synthetos_abi::{BootInfo, CONSOLE, Console, HYPERCALL_DONE, HYPERCALL_HOT_BEGIN, HYPERCALL_HOT_END, LINK_IN_VA, LINK_OUT_VA, PRIVATE_VA, Role};
+use synthetos_abi::{BootInfo, CONSOLE, Console, HYPERCALL_DONE, HYPERCALL_HOT_BEGIN, HYPERCALL_HOT_END, LINK_IN_VA, LINK_OUT_VA, PRIVATE_VA, Role, WaitProbe};
 use synthetos_ring::wait::{probe, supported as has_user_wait, tsc};
 use synthetos_ring::{Endpoint, LinkPage, SLOT_WORDS, SendError};
 use wait::{Idle, WaitStats, recv};
@@ -121,7 +121,7 @@ fn initiate(info: &BootInfo) -> Result<(), &'static str> {
     let clocks = wait::clocks();
     hypercall(HYPERCALL_HOT_BEGIN, 0);
     for _ in 0..info.canary_exits {
-        has_user_wait();
+        core::hint::black_box(core::arch::x86_64::__cpuid(0));
     }
     for i in 0..info.round_trips {
         let sent = tsc();
@@ -157,7 +157,8 @@ fn initiate(info: &BootInfo) -> Result<(), &'static str> {
     }
     hypercall(HYPERCALL_HOT_END, 0);
 
-    let [actual, nominal] = core::array::from_fn(|i| wait::clocks()[i] - clocks[i]);
+    let after = wait::clocks();
+    let [actual, nominal] = core::array::from_fn(|i| after[i] - clocks[i]);
     log!("core_clock percent_of_tsc={}", (actual * 100).checked_div(nominal).unwrap_or(0));
     log!("rtt_cycles n={} min={} p50={} p99={} p999={} max={}", info.round_trips, rtt.min(), rtt.quantile(5000), rtt.quantile(9900), rtt.quantile(9990), rtt.max());
     log!("stream messages={} bytes={} cycles={stream_cycles} full_ring_stalls={stalls}", info.stream_messages, words * 8);
@@ -178,9 +179,10 @@ fn respond(info: &BootInfo) -> Result<(), &'static str> {
     let mut stats = WaitStats::default();
 
     recv(&mut link, Idle::Spin, &mut stats, |_| ()).map_err(|_| CORRUPT)?;
-    if idle == Idle::UserWait {
-        // The initiator is waiting for our reply, so nothing writes to the doorbell now.
-        for p in probe(link.doorbell()) {
+    if idle == Idle::UserWait && info.wait_probe == WaitProbe::Run {
+        // SAFETY: the CPU supports it and the doorbell is mapped. The initiator is waiting for our reply, so nothing
+        // writes to it now.
+        for p in unsafe { probe(link.doorbell()) } {
             log!("PROBE {} shortest={} mean={} limited={}", p.name, p.shortest, p.mean, p.limited);
         }
     }

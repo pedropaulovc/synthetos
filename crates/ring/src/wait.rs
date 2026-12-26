@@ -14,7 +14,7 @@ pub fn tsc() -> u64 {
 
 /// UMWAIT and TPAUSE raise #UD without this.
 pub fn supported() -> bool {
-    core::arch::x86_64::__cpuid_count(7, 0).ecx & (1 << 5) != 0
+    core::arch::x86_64::__cpuid(0).eax >= 7 && core::arch::x86_64::__cpuid_count(7, 0).ecx & (1 << 5) != 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,8 +26,11 @@ pub enum Depth {
     Light = 1,
 }
 
-/// Starts watching the cache line at `line` for stores. `line` must be mapped, or the instruction faults.
-pub fn monitor(line: *const u8) {
+/// Starts watching the cache line at `line` for stores.
+///
+/// # Safety
+/// The CPU must be [`supported`] and `line` must be mapped, or the instruction faults.
+pub unsafe fn monitor(line: *const u8) {
     // SAFETY: only arms the monitor.
     unsafe { asm!("umonitor {}", in(reg) line, options(nostack, preserves_flags)) };
 }
@@ -36,7 +39,10 @@ macro_rules! timed_wait {
     ($name:ident, $instruction:literal, $what:literal) => {
         #[doc = $what]
         /// Returns true if the operating system's limit ended the wait.
-        pub fn $name(deadline: u64, depth: Depth) -> bool {
+        ///
+        /// # Safety
+        /// The CPU must be [`supported`], or the instruction faults.
+        pub unsafe fn $name(deadline: u64, depth: Depth) -> bool {
             let limited: u8;
             // SAFETY: only pauses this core.
             unsafe {
@@ -62,33 +68,42 @@ pub struct Probe {
 /// How long each wait lasts when it is asked for `PROBE_CYCLES` and nobody writes to the line. If TPAUSE sleeps but
 /// UMWAIT does not, the monitor is firing by itself; if neither does, something keeps waking the core.
 /// `shared` is a line in memory another core may write, but must leave alone during the probe.
-pub fn probe(shared: *const u8) -> [Probe; 6] {
+///
+/// # Safety
+/// The CPU must be [`supported`] and `shared` must be mapped.
+pub unsafe fn probe(shared: *const u8) -> [Probe; 6] {
     #[repr(align(128))]
     struct Line(AtomicU64);
     static PRIVATE: Line = Line(AtomicU64::new(0));
     let private = (&raw const PRIVATE.0).cast();
     [
-        measure("tpause_c02", None, Depth::Deep),
-        measure("tpause_c01", None, Depth::Light),
-        measure("umwait_private_c02", Some(private), Depth::Deep),
-        measure("umwait_private_c01", Some(private), Depth::Light),
-        measure("umwait_shared_c02", Some(shared), Depth::Deep),
-        measure("umwait_shared_c01", Some(shared), Depth::Light),
+        ("tpause_c02", None, Depth::Deep),
+        ("tpause_c01", None, Depth::Light),
+        ("umwait_private_c02", Some(private), Depth::Deep),
+        ("umwait_private_c01", Some(private), Depth::Light),
+        ("umwait_shared_c02", Some(shared), Depth::Deep),
+        ("umwait_shared_c01", Some(shared), Depth::Light),
     ]
+    // SAFETY: passed on to the caller.
+    .map(|(name, line, depth)| unsafe { measure(name, line, depth) })
 }
 
 pub const PROBE_CYCLES: u64 = 50_000;
 
-fn measure(name: &'static str, line: Option<*const u8>, depth: Depth) -> Probe {
+/// # Safety
+/// As for [`probe`], with `line` in place of `shared`.
+unsafe fn measure(name: &'static str, line: Option<*const u8>, depth: Depth) -> Probe {
     const TRIES: u64 = 200;
     let (mut shortest, mut total, mut limited) = (u64::MAX, 0, 0);
     for _ in 0..TRIES {
         if let Some(line) = line {
-            monitor(line);
+            // SAFETY: passed on to the caller.
+            unsafe { monitor(line) };
         }
         let start = tsc();
         let deadline = start + PROBE_CYCLES;
-        limited += u32::from(if line.is_some() { sleep_until_store(deadline, depth) } else { sleep(deadline, depth) });
+        // SAFETY: passed on to the caller.
+        limited += u32::from(unsafe { if line.is_some() { sleep_until_store(deadline, depth) } else { sleep(deadline, depth) } });
         let slept = tsc() - start;
         shortest = shortest.min(slept);
         total += slept;

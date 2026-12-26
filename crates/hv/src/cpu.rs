@@ -204,15 +204,17 @@ pub fn uncore() -> Uncore {
 
 /// Holds the mesh at its maximum clock until reset.
 pub fn pin_uncore() {
-    let Uncore { max, .. } = uncore();
-    // SAFETY: the minimum may be anything up to the maximum, which stays as the firmware set it.
-    unsafe { wrmsr(UNCORE_LIMIT, max << 8 | max) };
+    let limit = rdmsr(UNCORE_LIMIT);
+    let max = limit & 0x7f;
+    // SAFETY: the minimum may be anything up to the maximum. Everything else stays as the firmware set it.
+    unsafe { wrmsr(UNCORE_LIMIT, limit & !0x7f00 | max << 8) };
 }
 
 const MCU_OPT_CTRL: u32 = 0x123;
 const IGNORE_UMONITOR: u64 = 1 << 6;
 
 static UMONITOR_ALLOWED: AtomicBool = AtomicBool::new(false);
+static TURBO_ALLOWED: AtomicBool = AtomicBool::new(false);
 
 /// What this CPU does with UMONITOR.
 #[derive(Debug, PartialEq, Eq)]
@@ -240,8 +242,39 @@ pub fn allow_umonitor() {
     UMONITOR_ALLOWED.store(true, Ordering::Release);
 }
 
-/// Each partition core calls this before a launch; the switch is per thread.
-pub fn apply_umonitor() {
+/// Lets partitions launched from now on run above the nominal clock.
+pub fn allow_turbo() {
+    TURBO_ALLOWED.store(true, Ordering::Release);
+}
+
+/// Asks for the highest clock on this core. Nobody else will: Linux's frequency driver is gone, and firmware leaves
+/// the core at its nominal clock.
+/// Emulators that copy a CPU model claim these registers but do not have them, so this runs only when asked for.
+fn request_turbo() {
+    const PERF_CTL: u32 = 0x199;
+    const TURBO_RATIO_LIMIT: u32 = 0x1AD;
+    const PM_ENABLE: u32 = 0x770;
+    const HWP_CAPABILITIES: u32 = 0x771;
+    const HWP_REQUEST: u32 = 0x774;
+    let power = if cpuid(0, 0)[0] >= 6 { cpuid(6, 0)[0] } else { 0 };
+    let (has_turbo, has_hwp) = (power & (1 << 1) != 0, power & (1 << 7) != 0);
+    if has_hwp && rdmsr(PM_ENABLE) & 1 != 0 {
+        let highest = rdmsr(HWP_CAPABILITIES) & 0xff;
+        // SAFETY: minimum and maximum both at the CPU's own highest level; the CPU still enforces its limits.
+        unsafe { wrmsr(HWP_REQUEST, highest << 8 | highest) };
+        return;
+    }
+    if has_turbo && cpuid(1, 0)[2] & (1 << 7) != 0 {
+        // SAFETY: a ratio the CPU itself lists; it still enforces its power and thermal limits.
+        unsafe { wrmsr(PERF_CTL, (rdmsr(TURBO_RATIO_LIMIT) & 0xff) << 8) };
+    }
+}
+
+/// Each partition core calls this before a launch; both settings are per thread.
+pub fn tune() {
+    if TURBO_ALLOWED.load(Ordering::Acquire) {
+        request_turbo();
+    }
     if UMONITOR_ALLOWED.load(Ordering::Acquire) && umonitor() == Umonitor::Ignored {
         // SAFETY: the switch exists, and clearing it restores UMONITOR's documented behaviour.
         unsafe { wrmsr(MCU_OPT_CTRL, rdmsr(MCU_OPT_CTRL) & !IGNORE_UMONITOR) };

@@ -2,7 +2,7 @@
 //!
 //! Firmware tables are often wrong. Every read is checked, and a table that does not parse is an error
 //! to report, never a panic.
-use crate::serial::Uart;
+use crate::serial::{REGISTERS, Uart};
 use synthetos_plan::Extent;
 
 pub const MAX_CORES: usize = 16;
@@ -105,12 +105,20 @@ impl BootInformation {
     pub fn console(&self) -> Option<Uart> {
         const SYSTEM_MEMORY: u8 = 0;
         const SYSTEM_IO: u8 = 1;
+        /// Full 16550, 16450, and "16550 with the parameters given in the address".
+        const COMPATIBLE: [u8; 3] = [0x00, 0x01, 0x12];
+        const PAGE: u64 = 2 << 20;
         let table = self.acpi_table(b"SPCR")?;
-        let (space, width) = (*table.get(40)?, *table.get(41)?);
-        match (space, width, u64_at(table, 44).ok()?) {
+        let [interface, space, width, access] = [36, 40, 41, 43].map(|i| table.get(i).copied());
+        // Access size 0 is "undefined" and 1 is bytes. Anything wider means the registers are spread out.
+        if !COMPATIBLE.contains(&interface?) || access? > 1 {
+            return None;
+        }
+        let registers = u64::from(REGISTERS);
+        match (space?, width?, u64_at(table, 44).ok()?) {
             (_, _, 0) => None,
-            (SYSTEM_MEMORY, 8, address) if address < MAPPED => Some(Uart::Memory(address)),
-            (SYSTEM_IO, _, port) => u16::try_from(port).ok().map(Uart::Port),
+            (SYSTEM_MEMORY, 8, address) if address < MAPPED && address % PAGE <= PAGE - registers => Some(Uart::Memory(address)),
+            (SYSTEM_IO, _, port) if port <= 0x1_0000 - registers => Some(Uart::Port(port as u16)),
             _ => None,
         }
     }

@@ -19,7 +19,7 @@ use core::fmt;
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use firmware::{BootInformation, Firmware, MAX_CORES};
-use synthetos_abi::{Attack, BootInfo, CONSOLE, Console, Role};
+use synthetos_abi::{Attack, BootInfo, CONSOLE, Console, Role, WaitProbe};
 use synthetos_plan::{Extent, FRAME, Link, Plan, PlanError, audit};
 use vcpu::{EPT, Launch, STATUS, State};
 
@@ -126,11 +126,23 @@ struct Scenario {
     round_trips: u64,
     stream_messages: u64,
     deadline: u64,
+    wait_probe: WaitProbe,
 }
 
 impl Scenario {
     fn new(name: &'static str, attack: Attack) -> Self {
-        Self { name, attack, canary_exits: 0, round_trips: 10_000, stream_messages: 20_000, deadline: 60_000_000_000 }
+        Self { name, attack, canary_exits: 0, round_trips: 10_000, stream_messages: 20_000, deadline: 60_000_000_000, wait_probe: WaitProbe::Skip }
+    }
+
+    /// Sized by the command line, and with the wait probe.
+    fn measured(self, fw: &Firmware) -> Self {
+        Self {
+            round_trips: fw.number("round_trips", self.round_trips),
+            stream_messages: fw.number("stream", self.stream_messages),
+            deadline: fw.number("deadline", self.deadline),
+            wait_probe: WaitProbe::Run,
+            ..self
+        }
     }
 
     fn partitions(&self) -> usize {
@@ -140,12 +152,13 @@ impl Scenario {
 
 fn supervise(fw: &Firmware) -> Result<(), &'static str> {
     println!("BOOT cores={} cmdline=\"{}\"", fw.apic_count, fw.command_line());
-    describe_cpu();
     if !cpu::has_x2apic() {
         return Err("CPU has no x2APIC");
     }
     cpu::silence_legacy_interrupts();
     cpu::init(0);
+    // Reads model-specific registers, so it needs the exception handlers.
+    describe_cpu();
     let inject = match fw.option("inject").unwrap_or("none") {
         "none" => Inject::None,
         "bad_host_state" => Inject::BadHostState,
@@ -153,8 +166,12 @@ fn supervise(fw: &Firmware) -> Result<(), &'static str> {
         _ => return Err("unknown fault to inject"),
     };
     INJECT.store(inject as u64, Ordering::Relaxed);
-    if fw.option("umonitor") == Some("on") && fw.option("suite") != Some("drift") {
+    let drift = fw.option("suite") == Some("drift");
+    if fw.option("umonitor") == Some("on") && !drift {
         cpu::allow_umonitor();
+    }
+    if fw.option("turbo") == Some("on") && !drift {
+        cpu::allow_turbo();
     }
     match fw.option("suite") {
         None => run_one(fw),
@@ -166,14 +183,7 @@ fn supervise(fw: &Firmware) -> Result<(), &'static str> {
 
 fn run_one(fw: &Firmware) -> Result<(), &'static str> {
     let attack = Attack::parse(fw.option("attack").unwrap_or("none")).ok_or("unknown attack")?;
-    let base = Scenario::new("single", attack);
-    let scenario = Scenario {
-        canary_exits: fw.number("canary", 0),
-        round_trips: fw.number("round_trips", base.round_trips),
-        stream_messages: fw.number("stream", base.stream_messages),
-        deadline: fw.number("deadline", base.deadline),
-        ..base
-    };
+    let scenario = Scenario { canary_exits: fw.number("canary", 0), ..Scenario::new("single", attack).measured(fw) };
     let apic = start_cores(fw, scenario.partitions())?;
     let plan = execute(fw, &scenario, &apic)?;
     report(&plan, &scenario)
@@ -185,12 +195,6 @@ fn run_suite(fw: &Firmware) -> Result<(), &'static str> {
     const CANARY_EXITS: u64 = 3;
     let apic = start_cores(fw, MAX_PARTITIONS)?;
     let clean = Scenario::new("none", Attack::None);
-    let measured = Scenario {
-        round_trips: fw.number("round_trips", clean.round_trips),
-        stream_messages: fw.number("stream", clean.stream_messages),
-        deadline: fw.number("deadline", clean.deadline),
-        ..clean
-    };
     let canary = Scenario { name: "canary", canary_exits: CANARY_EXITS, ..clean };
     let attacks = Attack::ALL.iter().filter(|(_, attack)| *attack != Attack::None).map(|&(name, attack)| {
         let usual = Scenario::new(name, attack);
@@ -199,7 +203,7 @@ fn run_suite(fw: &Firmware) -> Result<(), &'static str> {
     });
     let (mut passed, mut total) = (0, 0);
     let show_uncore = fw.option("uncore") == Some("show");
-    for scenario in [measured, canary].into_iter().chain(attacks) {
+    for scenario in [clean.measured(fw), canary].into_iter().chain(attacks) {
         if show_uncore {
             println!("MESH before {}: {:?}", scenario.name, cpu::uncore());
         }
@@ -218,27 +222,32 @@ fn run_suite(fw: &Firmware) -> Result<(), &'static str> {
     if passed == total { Ok(()) } else { Err("not every scenario passed") }
 }
 
-/// The same measurement many times over, to see whether latency holds still. With `uncore=pin`, the clock of the mesh
-/// between the cores is printed each round and fixed at its maximum for the second half. With `umonitor=on`, partitions
-/// may arm the address monitor in the second half only.
+/// The same measurement many times over, to see whether latency holds still. Each setting named on the command line
+/// (`uncore=pin`, `umonitor=on`, `turbo=on`) is switched on in that order, one per phase, after a phase without any.
 fn run_drift(fw: &Firmware) -> Result<(), &'static str> {
-    const ROUNDS: u64 = 16;
-    let pin = fw.option("uncore") == Some("pin");
-    let watch_lines = fw.option("umonitor") == Some("on");
+    const ROUNDS_PER_PHASE: u64 = 5;
+    let settings: [(&str, &str, fn()); 3] = [("uncore", "pin", cpu::pin_uncore), ("umonitor", "on", cpu::allow_umonitor), ("turbo", "on", cpu::allow_turbo)];
+    // The mesh registers do not exist in an emulator, so they are read only when the command line names them.
+    let show_uncore = fw.option("uncore").is_some();
     let apic = start_cores(fw, 2)?;
-    let usual = Scenario::new("drift", Attack::None);
-    let scenario = Scenario { round_trips: fw.number("round_trips", usual.round_trips), stream_messages: fw.number("stream", usual.stream_messages), ..usual };
-    for round in 0..ROUNDS {
-        if pin && round == ROUNDS / 2 {
-            cpu::pin_uncore();
+    let probing = Scenario::new("drift", Attack::None).measured(fw);
+    let plain = Scenario { wait_probe: WaitProbe::Skip, ..probing };
+    let wanted = settings.iter().filter(|(name, value, _)| fw.option(name) == Some(value));
+    let phases = core::iter::once(None).chain(wanted.map(Some));
+    let mut round = 0;
+    for setting in phases {
+        if let Some((name, value, switch_on)) = setting {
+            println!("DRIFT now with {name}={value}");
+            switch_on();
         }
-        if watch_lines && round == ROUNDS / 2 {
-            cpu::allow_umonitor();
+        for i in 0..ROUNDS_PER_PHASE {
+            let scenario = if i == 0 { probing } else { plain };
+            println!("DRIFT round={round} uncore={:?}", show_uncore.then(cpu::uncore));
+            let plan = execute(fw, &scenario, &apic)?;
+            println!("DRIFT round={round} after uncore={:?}", show_uncore.then(cpu::uncore));
+            report(&plan, &scenario)?;
+            round += 1;
         }
-        println!("DRIFT round={round} uncore={:?}", pin.then(cpu::uncore));
-        let plan = execute(fw, &scenario, &apic)?;
-        println!("DRIFT round={round} after uncore={:?}", pin.then(cpu::uncore));
-        report(&plan, &scenario)?;
     }
     Ok(())
 }
@@ -367,6 +376,7 @@ fn load_partitions(plan: &Plan, scenario: &Scenario, apic: &[u32]) -> Result<(),
                 round_trips: scenario.round_trips,
                 stream_messages: scenario.stream_messages,
                 canary_exits: scenario.canary_exits,
+                wait_probe: scenario.wait_probe,
             },
         );
         MAILBOX[p + 1].entry.store(entry, Ordering::Relaxed);
@@ -401,9 +411,7 @@ extern "C" fn partition_loop(core: usize) -> ! {
         core::hint::spin_loop();
     }
     let private_pa = mailbox.base.swap(0, Ordering::AcqRel);
-    let why = vcpu::run(&Launch { core, entry: mailbox.entry.load(Ordering::Relaxed), private_pa });
-    println!("ERROR core {core}: {why}");
-    arch::halt_forever()
+    vcpu::run(&Launch { core, entry: mailbox.entry.load(Ordering::Relaxed), private_pa })
 }
 
 /// Relays consoles until every partition has stopped. Partitions still running at the deadline are

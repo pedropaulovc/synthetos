@@ -37,24 +37,30 @@ pub fn recv<R>(link: &mut Endpoint, idle: Idle, stats: &mut WaitStats, mut consu
             continue;
         }
         loop {
-            monitor(link.doorbell());
+            // SAFETY: `Idle::UserWait` is chosen only where the CPU supports it, and the doorbell is mapped.
+            unsafe { monitor(link.doorbell()) };
             // Re-check after arming: a store that landed before UMONITOR would not wake us.
             match link.try_recv(&mut consume) {
                 Err(RecvError::Empty) => {}
                 other => return other,
             }
             let asleep = tsc();
-            sleep_until_store(asleep + NAP_CYCLES, Depth::Deep);
+            // SAFETY: as above.
+            let limited = unsafe { sleep_until_store(asleep + NAP_CYCLES, Depth::Deep) };
             let slept = tsc() - asleep;
+            let received = link.try_recv(&mut consume);
+            let arrived = !matches!(received, Err(RecvError::Empty));
             stats.naps += 1;
             stats.slept_cycles += slept;
-            match link.try_recv(&mut consume) {
-                Err(RecvError::Empty) if slept >= NAP_CYCLES => stats.expired += 1,
-                Err(RecvError::Empty) => stats.spurious += 1,
-                other => {
-                    stats.by_store += 1;
-                    return other;
-                }
+            // A nap that ran out of time missed its wakeup, even if the message is there by now.
+            let ending = match (limited || slept >= NAP_CYCLES, arrived) {
+                (true, _) => &mut stats.expired,
+                (false, true) => &mut stats.by_store,
+                (false, false) => &mut stats.spurious,
+            };
+            *ending += 1;
+            if arrived {
+                return received;
             }
         }
     }
@@ -62,7 +68,7 @@ pub fn recv<R>(link: &mut Endpoint, idle: Idle, stats: &mut WaitStats, mut consu
 
 /// APERF and MPERF: cycles at the real and at the nominal clock. Zero if the CPU has no such counters.
 pub fn clocks() -> [u64; 2] {
-    if core::arch::x86_64::__cpuid(6).ecx & 1 == 0 {
+    if core::arch::x86_64::__cpuid(0).eax < 6 || core::arch::x86_64::__cpuid(6).ecx & 1 == 0 {
         return [0; 2];
     }
     [0xE8, 0xE7].map(|msr| {

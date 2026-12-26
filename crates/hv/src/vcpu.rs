@@ -7,7 +7,7 @@ use crate::arch::{self, cpuid, rdmsr};
 use crate::cpu::{self, PerCore};
 use crate::firmware::MAX_CORES;
 use crate::vmx::{self, field};
-use crate::{Inject, injected};
+use crate::{Inject, injected, println};
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicU64, Ordering};
 use synthetos_abi::{self as abi, BOOT_INFO, PAGE_TABLES, PRIVATE_VA, STACK_TOP};
@@ -163,13 +163,15 @@ pub fn enter_root(core: usize) -> Result<(), &'static str> {
     unsafe { vmx::enter_root(VMXON.get(core).cast()) }
 }
 
-/// Turns this core over to its partition. Only returns if VT-x refuses.
-pub fn run(launch: &Launch) -> &'static str {
+/// Turns this core over to its partition for good.
+pub fn run(launch: &Launch) -> ! {
     let status = &STATUS[launch.core];
     let result = prepare(launch);
     if let Err(why) = result {
+        // In this order: once housekeeping sees the failure it resets the machine.
+        println!("ERROR core {}: {why}", launch.core);
         status.set(State::Failed);
-        return why;
+        arch::halt_forever();
     }
     status.pending.store(cpu::pending_interrupts().into(), Ordering::Relaxed);
     status.set(State::Running);
@@ -190,8 +192,8 @@ fn prepare(launch: &Launch) -> Result<(), &'static str> {
     if vmx::has_user_wait() {
         // SAFETY: 0 = no operating-system cap on UMWAIT duration, C0.2 allowed.
         unsafe { arch::wrmsr(arch::UMWAIT_CONTROL, 0) };
-        cpu::apply_umonitor();
     }
+    cpu::tune();
     write_controls(core)?;
     write_guest(launch)?;
     write_host(core)?;

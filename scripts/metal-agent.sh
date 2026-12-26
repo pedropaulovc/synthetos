@@ -33,7 +33,10 @@ fi
 (
   while [ "$(date +%s)" -lt "$(cat "$state/deadline")" ]; do sleep 20; done
   say "deadline reached, powering off"
-  poweroff
+  poweroff 2>&1 | show
+  sleep 120
+  say "still here two minutes later, forcing it"
+  poweroff -f
 ) &
 watchdog=$!
 
@@ -87,12 +90,20 @@ while true; do
     continue
   fi
   # A commit may fix this very script. Bash keeps running the old copy until told otherwise.
-  if [ "$(sha256sum < "$source_dir/scripts/metal-agent.sh")" != "$running_agent" ]; then
+  commit="$(git -C "$source_dir" rev-parse --short HEAD)"
+  next_agent="$source_dir/scripts/metal-agent.sh"
+  if [ "$(sha256sum < "$next_agent")" != "$running_agent" ] && [ ! -f "$state/failed.$commit" ]; then
+    # A script that does not parse would take the deadline down with it.
+    if ! bash -n "$next_agent" 2> "$state/agent.log"; then
+      say "the agent of $commit does not parse"
+      show < "$state/agent.log"
+      touch "$state/failed.$commit"
+      continue
+    fi
     say "switching to the agent of the new commit"
     kill "$watchdog"
-    exec "$source_dir/scripts/metal-agent.sh" "$branch" "$hours"
+    exec bash "$next_agent" "$branch" "$hours"
   fi
-  commit="$(git -C "$source_dir" rev-parse --short HEAD)"
   # A broken commit is built and reported once, so that it cannot flood the console buffer.
   if [ -f "$state/failed.$commit" ]; then
     sleep 15

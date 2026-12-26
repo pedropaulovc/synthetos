@@ -8,13 +8,17 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 const COM1: u16 = 0x3F8;
 const TRANSMIT: u16 = 0;
+const INTERRUPT_ENABLE: u16 = 1;
 const LINE_STATUS: u16 = 5;
 const TRANSMIT_EMPTY: u8 = 0x20;
+
+/// Registers a 16550 occupies.
+pub const REGISTERS: u16 = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Uart {
     Port(u16),
-    /// Byte-wide registers in memory, below 4 GiB.
+    /// Byte-wide registers in memory, below 4 GiB and within one 2 MiB page.
     Memory(u64),
 }
 
@@ -39,6 +43,8 @@ pub fn init(named: Option<Uart>) {
             }
         }
     }
+    // Nobody handles its interrupts, and one left pending would keep waking a sleeping partition.
+    write(INTERRUPT_ENABLE, 0);
 }
 
 fn read(register: u16) -> u8 {

@@ -1,0 +1,54 @@
+AGENT 19:17:25 building 8b5146f
+AGENT 19:17:25 measuring 8b5146f under Linux
+AGENT | Model name:                              Intel(R) Xeon(R) Platinum 8488C
+AGENT | BIOS Model name:                         Intel(R) Xeon(R) Platinum 8488C  CPU @ 2.4GHz
+AGENT | Socket(s):                               1
+AGENT | Stepping:                                8
+AGENT | NUMA node(s):                            1
+FACT IA32_ARCH_CAPABILITIES = 0x16ca8ffeb, IGN_UMONITOR_SUPPORT = 1, MON_UMON_MITG_SUPPORT = 1
+FACT IA32_MCU_OPT_CTRL = 0x40, IGN_UMONITOR = 1
+FACT --- before
+FACT PROBE tpause_c02 shortest=25312 mean=50058 limited=0
+FACT PROBE umwait_private_c02 shortest=136 mean=142 limited=0
+FACT PROBE umwait_private_c01 shortest=136 mean=142 limited=0
+FACT PROBE umwait_shared_c02 shortest=136 mean=142 limited=0
+FACT PROBE umwait_shared_c01 shortest=136 mean=142 limited=0
+FACT PROBE umwait_tight_c02 shortest=296 mean=311 limited=0
+FACT IA32_MCU_OPT_CTRL = 0 after clearing bit 6 on cpu 2
+FACT --- after
+FACT PROBE tpause_c02 shortest=33886 mean=49985 limited=0
+FACT PROBE umwait_private_c02 shortest=12550 mean=49661 limited=0
+FACT PROBE umwait_private_c01 shortest=15480 mean=49527 limited=0
+FACT PROBE umwait_shared_c02 shortest=12286 mean=49613 limited=0
+FACT PROBE umwait_shared_c01 shortest=12534 mean=49349 limited=0
+FACT PROBE umwait_tight_c02 shortest=30638 mean=49991 limited=0
+FACT --- restored
+FACT PROBE umwait_private_c02 shortest=134 mean=138 limited=0
+AGENT | PROBE tpause_c02 shortest=23348 mean=49918 limited=0
+AGENT | PROBE tpause_c01 shortest=39564 mean=49924 limited=0
+AGENT | PROBE umwait_private_c02 shortest=132 mean=138 limited=0
+AGENT | PROBE umwait_private_c01 shortest=132 mean=138 limited=0
+AGENT | PROBE umwait_shared_c02 shortest=132 mean=159 limited=0
+AGENT | PROBE umwait_shared_c01 shortest=134 mean=138 limited=0
+AGENT | PROBE umwait_tight_c02 shortest=292 mean=301 limited=0
+AGENT | tsc_ghz=2.400 cpus=1,2 round_trips=1000000
+AGENT | floor_rtt_ns min=265 p50=278 p99=288 p99.9=294 max=47303
+AGENT | ring_rtt_ns min=347 p50=713 p99=1054 p99.9=1256 max=39638
+AGENT | stream bytes=8 ns_per_message=102.7 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=73.2 gbytes_per_s=14.0
+AGENT | tsc_ghz=2.400 cpus=1,12 round_trips=1000000
+AGENT | floor_rtt_ns min=280 p50=293 p99=305 p99.9=310 max=38498
+AGENT | ring_rtt_ns min=359 p50=648 p99=908 p99.9=1158 max=37094
+AGENT | stream bytes=8 ns_per_message=119.9 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=72.4 gbytes_per_s=14.1
+AGENT | tsc_ghz=2.400 cpus=1,24 round_trips=1000000
+AGENT | floor_rtt_ns min=206 p50=280 p99=288 p99.9=295 max=12382
+AGENT | ring_rtt_ns min=371 p50=656 p99=890 p99.9=1068 max=103676
+AGENT | stream bytes=8 ns_per_message=102.3 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=68.5 gbytes_per_s=14.9
+AGENT | tsc_ghz=2.400 cpus=1,40 round_trips=1000000
+AGENT | floor_rtt_ns min=190 p50=305 p99=318 p99.9=321 max=87823
+AGENT | ring_rtt_ns min=371 p50=557 p99=918 p99.9=1157 max=20060
+AGENT | stream bytes=8 ns_per_message=105.0 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=67.6 gbytes_per_s=15.1
+AGENT 19:17:32
