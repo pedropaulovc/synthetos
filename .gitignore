@@ -1,2 +1,4 @@
 /target
 /results/*.log
+*.deb
+__pycache__/

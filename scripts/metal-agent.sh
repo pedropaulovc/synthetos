@@ -11,6 +11,7 @@ branch="$1"
 hours="$2"
 source_dir=/opt/synthetos
 state=/var/lib/synthetos
+running_agent="$(sha256sum < "$0")"
 export HOME=/root PATH="/root/.cargo/bin:$PATH"
 mkdir -p "$state"
 
@@ -34,6 +35,7 @@ fi
   say "deadline reached, powering off"
   poweroff
 ) &
+watchdog=$!
 
 if [ -f "$state/running" ]; then
   read -r started run < "$state/running"
@@ -67,7 +69,10 @@ leave_for() {
   say "leaving for run $run: $cmdline"
   echo "$(date +%s) $run" > "$state/running"
   sync
-  systemctl reboot
+  systemctl reboot 2>&1 | show
+  sleep 120
+  say "still here two minutes after asking for a restart, forcing it"
+  reboot -f
   sleep infinity
 }
 
@@ -77,14 +82,26 @@ while true; do
     say "could not fetch $branch"
     show < "$state/git.log"
     sleep 30
+    continue
+  fi
+  # A commit may fix this very script. Bash keeps running the old copy until told otherwise.
+  if [ "$(sha256sum < "$source_dir/scripts/metal-agent.sh")" != "$running_agent" ]; then
+    say "switching to the agent of the new commit"
+    kill "$watchdog"
+    exec "$source_dir/scripts/metal-agent.sh" "$branch" "$hours"
   fi
   commit="$(git -C "$source_dir" rev-parse --short HEAD)"
+  # A broken commit is built and reported once, so that it cannot flood the console buffer.
+  if [ -f "$state/failed.$commit" ]; then
+    sleep 15
+    continue
+  fi
   if [ ! -f "$state/built.$commit" ]; then
     say "building $commit"
     if ! build; then
       say "build of $commit failed"
       tail -20 "$state/build.log" | show
-      sleep 60
+      touch "$state/failed.$commit"
       continue
     fi
     say "measuring $commit under Linux"
