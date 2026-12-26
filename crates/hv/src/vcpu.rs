@@ -78,10 +78,12 @@ impl Status {
 
     /// Only for the housekeeping core, and only while the partition's core is waiting for work.
     pub fn reset(&self) {
-        for field in [&self.code, &self.exits, &self.cpuid_exits, &self.hot_exits, &self.hot_windows, &self.reason, &self.qualification, &self.guest_physical, &self.rip] {
+        // Destructured so that a new field cannot be forgotten here.
+        let Self { state: _, code, exits, cpuid_exits, hot_start, hot_exits, hot_windows, reason, qualification, guest_physical, rip } = self;
+        for field in [code, exits, cpuid_exits, hot_exits, hot_windows, reason, qualification, guest_physical, rip] {
             field.store(0, Ordering::Relaxed);
         }
-        self.hot_start.store(NO_WINDOW, Ordering::Relaxed);
+        hot_start.store(NO_WINDOW, Ordering::Relaxed);
         self.set(State::Idle);
     }
 

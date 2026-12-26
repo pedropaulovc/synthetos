@@ -83,7 +83,7 @@ fn negotiate(capability: u32, wanted: u32, what: &'static str) -> Result<u32, &'
 }
 
 pub fn has_user_wait() -> bool {
-    cpuid(7, 0)[2] & (1 << 5) != 0
+    cpuid(0, 0)[0] >= 7 && cpuid(7, 0)[2] & (1 << 5) != 0
 }
 
 impl Controls {
@@ -139,22 +139,31 @@ pub unsafe fn enter_root(region: *mut u32) -> Result<(), &'static str> {
     }
 }
 
-/// Clears and loads a VMCS. Clearing comes first: a VMCS left over from an earlier partition is still
-/// active, and its memory may not be written until the CPU has let go of it.
+/// Initialises and loads a VMCS. The first VMCLEAR makes the CPU let go of a VMCS left from an earlier
+/// partition, whose memory may not be written while active. The second initialises the region once it
+/// carries its revision identifier, which is the order the manual asks for.
 ///
 /// # Safety
 /// `region` must be a 4 KiB-aligned page owned by this core.
 pub unsafe fn load_vmcs(region: *mut u32) -> Result<(), &'static str> {
     // SAFETY: per the function contract; this core is in VMX root operation.
     unsafe {
-        let pa = region as u64;
-        let mut failed: u8;
-        asm!("vmclear [{}]", "setbe {}", in(reg) &pa, out(reg_byte) failed);
-        check(failed != 0, "VMCLEAR failed")?;
+        vmclear(region)?;
         region.write_volatile(rdmsr(BASIC) as u32 & 0x7fff_ffff);
+        vmclear(region)?;
+        let pa = region as u64;
+        let failed: u8;
         asm!("vmptrld [{}]", "setbe {}", in(reg) &pa, out(reg_byte) failed);
         check(failed != 0, "VMPTRLD failed")
     }
+}
+
+unsafe fn vmclear(region: *mut u32) -> Result<(), &'static str> {
+    let pa = region as u64;
+    let failed: u8;
+    // SAFETY: as for `load_vmcs`.
+    unsafe { asm!("vmclear [{}]", "setbe {}", in(reg) &pa, out(reg_byte) failed) };
+    check(failed != 0, "VMCLEAR failed")
 }
 
 pub fn read(field: u64) -> u64 {

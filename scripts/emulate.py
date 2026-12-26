@@ -96,7 +96,7 @@ def verdict(name: str, output: str) -> list[str]:
         wanted = [("none", "pass"), ("canary", "pass")] + [(n, "pass") for n in SCENARIOS if n not in ("none", "hyperthreads")]
         seen = find(r"^SCENARIO (\w+) (\w+)$")
         problems = [] if find(r"^RESULT ok$") else ["the suite did not report success"]
-        return problems + ([] if seen == wanted else [f"scenarios differ: {set(wanted) ^ set(seen)}"])
+        return problems + ([] if seen == wanted else [f"wanted {wanted}, saw {seen}"])
     if name in CONTROLS:
         reported = find(r"^RESULT failed$") and find(CONTROLS[name])
         return [] if reported else ["a deliberate failure was not reported"]
@@ -130,7 +130,7 @@ def main() -> int:
         # sockets:cores:threads. With two threads per core, partitions must still land on distinct cores.
         topology = "1:4:2" if name == "hyperthreads" else "4:1:1"
         started = time.monotonic()
-        output, log = boot(elf, cmdline, topology, bochs, timeout=180)
+        output, log = boot(elf, cmdline, topology, bochs, timeout=180 if name == "suite" else 60)
         (results / f"{name}.log").write_text(output)
         problems = verdict(name, output)
         failures += bool(problems)

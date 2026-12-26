@@ -24,7 +24,11 @@ cat > /etc/default/grub.d/99-synthetos.cfg <<'GRUB'
 GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT quiet loglevel=3 systemd.show_status=false"
 GRUB
 
-[ -f "$state/deadline" ] || date -d "+$hours hours" +%s > "$state/deadline"
+if [ ! -s "$state/deadline" ]; then
+  # Whole hours only. Anything else ends the run now rather than leaving a machine with no deadline.
+  [[ "$hours" =~ ^[1-9][0-9]*$ ]] || { say "bad number of hours: $hours"; poweroff; exit 1; }
+  echo $(($(date +%s) + hours * 3600)) > "$state/deadline"
+fi
 (
   while [ "$(date +%s)" -lt "$(cat "$state/deadline")" ]; do sleep 20; done
   say "deadline reached, powering off"
@@ -39,7 +43,7 @@ if [ -f "$state/running" ]; then
 fi
 
 build() {
-  make -C "$source_dir" image > "$state/build.log" 2>&1 && cargo build --release -q --manifest-path "$source_dir/Cargo.toml" -p synthetos-bench
+  { make -C "$source_dir" image && cargo build --release --manifest-path "$source_dir/Cargo.toml" -p synthetos-bench; } > "$state/build.log" 2>&1
 }
 
 # The hypervisor uses the first physical cores after the boot core, which Linux numbers the same way.
@@ -60,8 +64,6 @@ leave_for() {
     touch "$state/done.$run"
     return
   }
-  # The next boot runs the agent that belongs to this commit.
-  install -m 0755 "$source_dir/scripts/metal-agent.sh" /usr/local/sbin/metal-agent
   say "leaving for run $run: $cmdline"
   echo "$(date +%s) $run" > "$state/running"
   sync
@@ -71,7 +73,11 @@ leave_for() {
 
 say "up, following $branch until $(date -u -d "@$(cat "$state/deadline")" +%H:%M:%S)"
 while true; do
-  git -C "$source_dir" fetch -q origin "$branch" && git -C "$source_dir" checkout -q -f FETCH_HEAD
+  if ! { git -C "$source_dir" fetch -q origin "$branch" && git -C "$source_dir" checkout -q -f FETCH_HEAD; } 2> "$state/git.log"; then
+    say "could not fetch $branch"
+    show < "$state/git.log"
+    sleep 30
+  fi
   commit="$(git -C "$source_dir" rev-parse --short HEAD)"
   if [ ! -f "$state/built.$commit" ]; then
     say "building $commit"
@@ -86,7 +92,7 @@ while true; do
     touch "$state/built.$commit"
   fi
   number=0
-  while read -r cmdline; do
+  while read -r cmdline || [ -n "$cmdline" ]; do
     [ -n "$cmdline" ] || continue
     number=$((number + 1))
     [ -f "$state/done.$commit.$number" ] || leave_for "$commit.$number" "$cmdline"

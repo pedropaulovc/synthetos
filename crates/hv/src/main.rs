@@ -29,8 +29,16 @@ static GUEST: &[u8] = include_bytes!(env!("GUEST_ELF"));
 const PARTITION_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_PARTITIONS: usize = 3;
 
-/// `[entry point, private physical base]` for each core. A nonzero base tells the waiting core to go.
-static LAUNCH: [[AtomicU64; 2]; MAX_CORES] = [const { [const { AtomicU64::new(0) }; 2] }; MAX_CORES];
+/// Where a core waits for its next partition. One per core and on its own cache lines, because an idle core
+/// polls its mailbox while others are being measured.
+#[repr(align(128))]
+struct Mailbox {
+    entry: AtomicU64,
+    /// Physical base of the partition's private memory. Nonzero means go.
+    base: AtomicU64,
+}
+
+static MAILBOX: [Mailbox; MAX_CORES] = [const { Mailbox { entry: AtomicU64::new(0), base: AtomicU64::new(0) } }; MAX_CORES];
 
 /// Set when hypervisor code itself faults on any core. Isolation can no longer be trusted, so the
 /// housekeeping core abandons the run.
@@ -119,9 +127,7 @@ struct Scenario {
 
 impl Scenario {
     fn new(name: &'static str, attack: Attack) -> Self {
-        // A hang ends only at the deadline, so give it a short one.
-        let deadline = if attack == Attack::Hang { 1_000_000_000 } else { 60_000_000_000 };
-        Self { name, attack, canary_exits: 0, round_trips: 10_000, stream_messages: 20_000, deadline }
+        Self { name, attack, canary_exits: 0, round_trips: 10_000, stream_messages: 20_000, deadline: 60_000_000_000 }
     }
 
     fn partitions(&self) -> usize {
@@ -172,15 +178,24 @@ fn run_suite(fw: &Firmware) -> Result<(), &'static str> {
     const CANARY_EXITS: u64 = 3;
     let apic = start_cores(fw, MAX_PARTITIONS)?;
     let clean = Scenario::new("none", Attack::None);
-    let measured = Scenario { round_trips: fw.number("round_trips", clean.round_trips), stream_messages: fw.number("stream", clean.stream_messages), ..clean };
+    let measured = Scenario {
+        round_trips: fw.number("round_trips", clean.round_trips),
+        stream_messages: fw.number("stream", clean.stream_messages),
+        deadline: fw.number("deadline", clean.deadline),
+        ..clean
+    };
     let canary = Scenario { name: "canary", canary_exits: CANARY_EXITS, ..clean };
-    let attacks = Attack::ALL.iter().filter(|(_, attack)| *attack != Attack::None).map(|&(name, attack)| Scenario::new(name, attack));
+    let attacks = Attack::ALL.iter().filter(|(_, attack)| *attack != Attack::None).map(|&(name, attack)| {
+        let usual = Scenario::new(name, attack);
+        // Only its deadline ends a hang. A billion cycles is several times what the other two partitions need.
+        if attack == Attack::Hang { Scenario { deadline: 1_000_000_000, ..usual } } else { usual }
+    });
     let (mut passed, mut total) = (0, 0);
     for scenario in [measured, canary].into_iter().chain(attacks) {
         let plan = execute(fw, &scenario, &apic)?;
         let verdict = report(&plan, &scenario);
-        let counted = STATUS[1].hot_exits.load(Ordering::Relaxed) == CANARY_EXITS;
-        let pass = if scenario.canary_exits > 0 { verdict.is_err() && counted } else { verdict.is_ok() };
+        // The canary's exits must be the only thing wrong with its run.
+        let pass = if scenario.canary_exits > 0 { verdict.is_err() && finished(1, CANARY_EXITS) && finished(2, 0) } else { verdict.is_ok() };
         println!("SCENARIO {} {}", scenario.name, if pass { "pass" } else { "FAIL" });
         passed += u32::from(pass);
         total += 1;
@@ -191,8 +206,10 @@ fn run_suite(fw: &Firmware) -> Result<(), &'static str> {
 
 fn describe_cpu() {
     let signature = arch::cpuid(1, 0)[0];
-    let family = (signature >> 8 & 0xf) + (signature >> 20 & 0xff);
-    let model = signature >> 4 & 0xf | signature >> 12 & 0xf0;
+    let base = signature >> 8 & 0xf;
+    let family = if base == 0xf { base + (signature >> 20 & 0xff) } else { base };
+    let extended_model = if matches!(base, 6 | 0xf) { signature >> 12 & 0xf0 } else { 0 };
+    let model = extended_model | signature >> 4 & 0xf;
     // Leaf 0x15: TSC = crystal * EBX / EAX. Zero when the CPU does not say.
     let [denominator, numerator, crystal, _] = if arch::cpuid(0, 0)[0] >= 0x15 { arch::cpuid(0x15, 0) } else { [0; 4] };
     let tsc_hz = (u64::from(crystal) * u64::from(numerator)).checked_div(denominator.into()).unwrap_or(0);
@@ -297,7 +314,7 @@ fn load_partitions(plan: &Plan, scenario: &Scenario, apic: &[u32]) -> Result<(),
         let pages = if p == link.a { (link.written_by_a, link.written_by_b) } else { (link.written_by_b, link.written_by_a) };
         loader::map(memory, pages);
         let target_pa = match scenario.attack {
-            Attack::ReadHypervisor => (&raw const LAUNCH) as u64,
+            Attack::ReadHypervisor => (&raw const MAILBOX) as u64,
             _ => plan.memory(0).base,
         };
         loader::write_boot_info(
@@ -313,11 +330,11 @@ fn load_partitions(plan: &Plan, scenario: &Scenario, apic: &[u32]) -> Result<(),
                 canary_exits: scenario.canary_exits,
             },
         );
-        LAUNCH[p + 1][0].store(entry, Ordering::Relaxed);
+        MAILBOX[p + 1].entry.store(entry, Ordering::Relaxed);
         STATUS[p + 1].reset();
     }
     for p in 0..plan.partitions() {
-        LAUNCH[p + 1][1].store(plan.memory(p).base, Ordering::Release);
+        MAILBOX[p + 1].base.store(plan.memory(p).base, Ordering::Release);
     }
     Ok(())
 }
@@ -339,13 +356,13 @@ extern "C" fn ap_main(core: usize) -> ! {
 /// Waits for a partition, runs it, and comes back here through `await_next_partition` when it stops.
 #[unsafe(no_mangle)]
 extern "C" fn partition_loop(core: usize) -> ! {
-    let private_pa = loop {
-        match LAUNCH[core][1].swap(0, Ordering::AcqRel) {
-            0 => core::hint::spin_loop(),
-            base => break base,
-        }
-    };
-    let why = vcpu::run(&Launch { core, entry: LAUNCH[core][0].load(Ordering::Relaxed), private_pa });
+    let mailbox = &MAILBOX[core];
+    // Read-only polling keeps the line shared, so waiting costs the other cores nothing.
+    while mailbox.base.load(Ordering::Acquire) == 0 {
+        core::hint::spin_loop();
+    }
+    let private_pa = mailbox.base.swap(0, Ordering::AcqRel);
+    let why = vcpu::run(&Launch { core, entry: mailbox.entry.load(Ordering::Relaxed), private_pa });
     println!("ERROR core {core}: {why}");
     arch::halt_forever()
 }
@@ -436,6 +453,13 @@ fn stopped_by(attack: Attack) -> Option<&'static str> {
     })
 }
 
+/// Whether a core's partition ended well, having taken exactly `hot_exits` exits inside a measured window.
+fn finished(core: usize, hot_exits: u64) -> bool {
+    let s = &STATUS[core];
+    let get = |v: &AtomicU64| v.load(Ordering::Relaxed);
+    s.state() == State::Done && get(&s.code) == 0 && get(&s.hot_windows) > 0 && get(&s.hot_exits) == hot_exits
+}
+
 fn report(plan: &Plan, scenario: &Scenario) -> Result<(), &'static str> {
     let mut healthy = true;
     for p in 0..plan.partitions() {
@@ -462,7 +486,7 @@ fn report(plan: &Plan, scenario: &Scenario) -> Result<(), &'static str> {
         }
         healthy &= match p {
             2 => s.state() == State::Killed && Some(vcpu::reason_name(get(&s.reason))) == stopped_by(scenario.attack),
-            _ => s.state() == State::Done && get(&s.code) == 0 && get(&s.hot_exits) == 0 && get(&s.hot_windows) > 0,
+            _ => finished(p + 1, 0),
         };
     }
     if healthy { Ok(()) } else { Err("a partition did not end as expected") }
