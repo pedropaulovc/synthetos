@@ -49,7 +49,6 @@ pub mod control {
     pub const PROC2_RDTSCP: u32 = 1 << 3;
     pub const PROC2_VPID: u32 = 1 << 5;
     pub const PROC2_WBINVD_EXITING: u32 = 1 << 6;
-    pub const PROC2_UNRESTRICTED: u32 = 1 << 7;
     pub const PROC2_INVPCID: u32 = 1 << 12;
     /// Without this bit UMWAIT, UMONITOR and TPAUSE raise #UD inside a partition.
     pub const PROC2_USER_WAIT: u32 = 1 << 26;
@@ -94,11 +93,11 @@ impl Controls {
             return Err("no TRUE control MSRs");
         }
         let user_wait = if has_user_wait() { PROC2_USER_WAIT } else { 0 };
-        let proc2 = PROC2_EPT | PROC2_RDTSCP | PROC2_VPID | PROC2_WBINVD_EXITING | PROC2_UNRESTRICTED | PROC2_INVPCID | user_wait;
+        let proc2 = PROC2_EPT | PROC2_RDTSCP | PROC2_VPID | PROC2_WBINVD_EXITING | PROC2_INVPCID | user_wait;
         let controls = Self {
             pin: negotiate(TRUE_PIN_CAP, PIN_NMI_EXITING, "pin-based controls unavailable")?,
             proc: negotiate(TRUE_PROC_CAP, PROC_IO_EXITING | PROC_MSR_BITMAPS | PROC_SECONDARY, "processor controls unavailable")?,
-            proc2: negotiate(PROC2_CAP, proc2, "EPT, VPID, unrestricted guest or user-wait unavailable")?,
+            proc2: negotiate(PROC2_CAP, proc2, "EPT, VPID, INVPCID or user-wait unavailable")?,
             exit: negotiate(TRUE_EXIT_CAP, EXIT_HOST_64 | EXIT_SAVE_EFER | EXIT_LOAD_EFER, "exit controls unavailable")?,
             entry: negotiate(TRUE_ENTRY_CAP, ENTRY_LONG_MODE | ENTRY_LOAD_EFER, "entry controls unavailable")?,
         };

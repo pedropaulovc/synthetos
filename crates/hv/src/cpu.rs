@@ -123,22 +123,35 @@ pub fn has_x2apic() -> bool {
 
 /// Identifies the physical core behind an x2APIC ID by dropping the hyperthread bits.
 pub fn physical_core(apic_id: u32) -> u32 {
-    let topology = arch::cpuid(0xB, 0);
-    let has_topology = topology[1] != 0;
-    if has_topology { apic_id >> (topology[0] & 0x1f) } else { apic_id }
+    const TOPOLOGY: u32 = 0xB;
+    const HYPERTHREAD_LEVEL: u32 = 1;
+    if arch::cpuid(0, 0)[0] < TOPOLOGY {
+        return apic_id;
+    }
+    // Subleaves list the levels, ending with type 0. Only the hyperthread level's shift is wanted.
+    let kind = |level: &[u32; 4]| (level[2] >> 8) & 0xff;
+    let mut levels = (0..8).map(|subleaf| arch::cpuid(TOPOLOGY, subleaf)).take_while(|level| kind(level) != 0);
+    let shift = levels.find(|level| kind(level) == HYPERTHREAD_LEVEL).map_or(0, |level| level[0] & 0x1f);
+    apic_id >> shift
 }
 
+/// Sends an interprocessor interrupt. In x2APIC mode the ICR write is not ordered after earlier stores,
+/// so without the fences the target could start before it can see what was written for it.
+fn send_ipi(apic_id: u32, command: u64) {
+    // SAFETY: callers pass only INIT, startup or NMI commands aimed at a single core.
+    unsafe {
+        asm!("mfence", "lfence", options(nostack, preserves_flags));
+        wrmsr(arch::X2APIC_ICR, (u64::from(apic_id) << 32) | command);
+    }
+}
+
+/// Makes the target either leave its partition or run the host NMI handler.
 pub fn send_nmi(apic_id: u32) {
-    // SAFETY: a fixed NMI to one core; the target either VM-exits or runs the host NMI handler.
-    unsafe { wrmsr(arch::X2APIC_ICR, u64::from(apic_id) << 32 | 0x4400) };
+    send_ipi(apic_id, 0x4400);
 }
 
 /// INIT-SIPI-SIPI, then waits for the core to report in.
 pub fn start(core: usize, apic_id: u32) -> Result<(), &'static str> {
-    let icr = |command: u64| {
-        // SAFETY: standard startup sequence to a core that is not running our code yet.
-        unsafe { wrmsr(arch::X2APIC_ICR, u64::from(apic_id) << 32 | command) }
-    };
     // SAFETY: low memory at 0x8000 is conventional RAM reserved for the trampoline; no core is
     // executing it because cores are started strictly one at a time.
     unsafe {
@@ -148,10 +161,10 @@ pub fn start(core: usize, apic_id: u32) -> Result<(), &'static str> {
         ap_boot_stack = stack_top(core);
         ap_boot_core = core as u64;
     }
-    icr(0x4500);
+    send_ipi(apic_id, 0x4500);
     arch::spin_cycles(30_000_000);
     for _ in 0..2 {
-        icr(0x4600 | TRAMPOLINE >> 12);
+        send_ipi(apic_id, 0x4600 | TRAMPOLINE >> 12);
         let started = arch::tsc();
         while arch::tsc() - started < 100_000_000 {
             if ONLINE[core].load(Ordering::Acquire) {

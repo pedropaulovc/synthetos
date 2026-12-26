@@ -1,5 +1,5 @@
 //! Contract between the hypervisor and the unikernels it launches.
-#![no_std]
+#![cfg_attr(not(test), no_std)]
 
 use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
@@ -42,12 +42,14 @@ pub enum Attack {
     EnterVmx,
     FlushSharedCache,
     DisableCaching,
+    LeaveLongMode,
+    ForgeWindow,
     TripleFault,
     Hang,
 }
 
 impl Attack {
-    pub const ALL: [(&'static str, Self); 13] = [
+    pub const ALL: [(&'static str, Self); 15] = [
         ("none", Self::None),
         ("read_hypervisor", Self::ReadHypervisor),
         ("write_peer", Self::WritePeer),
@@ -59,6 +61,8 @@ impl Attack {
         ("enter_vmx", Self::EnterVmx),
         ("flush_shared_cache", Self::FlushSharedCache),
         ("disable_caching", Self::DisableCaching),
+        ("leave_long_mode", Self::LeaveLongMode),
+        ("forge_window", Self::ForgeWindow),
         ("triple_fault", Self::TripleFault),
         ("hang", Self::Hang),
     ];
@@ -108,11 +112,48 @@ impl Console {
     pub fn drain(&self, cursor: &mut u64, mut emit: impl FnMut(u8)) {
         let head = self.head.load(Ordering::Acquire);
         let pending = head.wrapping_sub(*cursor).min(CONSOLE_BYTES as u64);
+        // After an overrun, resume at the oldest byte that still exists.
+        let start = head.wrapping_sub(pending);
         for i in 0..pending {
-            let byte = self.bytes[(cursor.wrapping_add(i) % CONSOLE_BYTES as u64) as usize].load(Ordering::Relaxed);
+            let byte = self.bytes[(start.wrapping_add(i) % CONSOLE_BYTES as u64) as usize].load(Ordering::Relaxed);
             let printable = byte == b'\n' || (0x20..0x7f).contains(&byte);
             emit(if printable { byte } else { b'?' });
         }
         *cursor = head;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn console() -> Box<Console> {
+        // SAFETY: Console is made only of atomics, for which all-zero bytes are valid.
+        unsafe { Box::<Console>::new_zeroed().assume_init() }
+    }
+
+    fn drained(console: &Console, cursor: &mut u64) -> Vec<u8> {
+        let mut out = Vec::new();
+        console.drain(cursor, |b| out.push(b));
+        out
+    }
+
+    #[test]
+    fn overrun_console_resumes_in_order_at_the_oldest_byte() {
+        let console = console();
+        let mut cursor = 0;
+        console.push(b"early\n");
+        assert_eq!(drained(&console, &mut cursor), b"early\n");
+        let text: Vec<u8> = (0..CONSOLE_BYTES + 1000).map(|i| b'a' + (i % 23) as u8).collect();
+        text.chunks(777).for_each(|chunk| console.push(chunk));
+        assert_eq!(drained(&console, &mut cursor), text[1000..]);
+        assert!(drained(&console, &mut cursor).is_empty());
+    }
+
+    #[test]
+    fn unprintable_bytes_are_replaced() {
+        let console = console();
+        console.push(b"\x1b[2J\n");
+        assert_eq!(drained(&console, &mut 0), b"?[2J\n");
     }
 }

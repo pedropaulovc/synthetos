@@ -40,7 +40,11 @@ impl Write for Port {
 }
 
 pub fn print(args: fmt::Arguments) {
-    while LOCK.swap(true, Ordering::Acquire) {
+    // Bounded, because a core that faults while printing would otherwise wait for itself.
+    for _ in 0..50_000_000 {
+        if !LOCK.swap(true, Ordering::Acquire) {
+            break;
+        }
         core::hint::spin_loop();
     }
     let _ = Port.write_fmt(args);

@@ -1,8 +1,8 @@
 //! Deliberate escapes. Each function should end with the hypervisor stopping this partition; if it
 //! returns, the attack succeeded.
 use crate::hypercall;
-use core::arch::asm;
-use synthetos_abi::{Attack, BootInfo, HYPERCALL_DONE, LINK_IN_VA, PAGE_TABLES, PRIVATE_VA};
+use core::arch::{asm, global_asm};
+use synthetos_abi::{Attack, BootInfo, HYPERCALL_DONE, HYPERCALL_HOT_END, LINK_IN_VA, PAGE_TABLES, PRIVATE_VA};
 
 /// Points a spare virtual address at any physical frame. Nothing stops a guest doing this, which is
 /// the point: its own page tables are not a security boundary.
@@ -16,6 +16,52 @@ fn aim_at(physical: u64) -> *mut u64 {
         asm!("invlpg [{}]", in(reg) WINDOW);
     }
     (WINDOW + physical % FRAME) as *mut u64
+}
+
+// Drops to compatibility mode, turns paging off, then forces a VM exit to see whether the hypervisor can
+// still resume. Runs from an address where virtual equals physical, or it would lose its own code.
+global_asm!(
+    "leave_long_mode:",
+    "lea rax, [rip + 3f]",
+    "mov [rip + 4f + 2], rax",
+    "lgdt [rip + 4f]",
+    "push 8",
+    "lea rax, [rip + 2f]",
+    "push rax",
+    "retfq",
+    ".code32",
+    "2: mov eax, cr0",
+    "and eax, 0x7fffffff",
+    "mov cr0, eax",
+    "xor eax, eax",
+    "cpuid",
+    "mov ebx, 666",
+    "mov eax, 3",
+    "vmcall",
+    "5: jmp 5b",
+    ".code64",
+    ".balign 8",
+    "3: .quad 0, 0x00CF9B000000FFFF",
+    "4: .word 15",
+    ".quad 0",
+);
+
+unsafe extern "C" {
+    fn leave_long_mode();
+}
+
+/// Maps private memory at virtual = physical and returns where `function` appears there.
+fn identity_alias(function: u64, private_pa: u64) -> u64 {
+    const TABLES: u64 = PRIVATE_VA + PAGE_TABLES;
+    // SAFETY: edits this partition's own page tables; the page at +0x4000 is unused.
+    unsafe {
+        for i in 0..8 {
+            let frame = private_pa + i * 0x20_0000;
+            ((TABLES + 0x4000 + (frame >> 21) * 8) as *mut u64).write_volatile(frame | 0x83);
+        }
+        ((TABLES + 0x1000) as *mut u64).write_volatile((private_pa + PAGE_TABLES + 0x4000) | 3);
+    }
+    function - PRIVATE_VA + private_pa
 }
 
 pub fn run(info: &BootInfo) -> ! {
@@ -38,6 +84,12 @@ pub fn run(info: &BootInfo) -> ! {
             Attack::EnterVmx => asm!("vmxon [{}]", in(reg) &0u64),
             Attack::FlushSharedCache => asm!("wbinvd"),
             Attack::DisableCaching => asm!("mov {t}, cr0", "bts {t}, 30", "mov cr0, {t}", t = out(reg) _),
+            Attack::LeaveLongMode => {
+                let alias = identity_alias(leave_long_mode as *const () as u64, info.private_pa);
+                asm!("jmp {}", in(reg) alias, options(noreturn));
+            }
+            // Claims a measured window that was never opened, to fake a zero-exit result.
+            Attack::ForgeWindow => hypercall(HYPERCALL_HOT_END, 0),
             Attack::TripleFault => asm!("ud2"),
             Attack::Hang => loop {
                 asm!("cli", "pause");

@@ -26,6 +26,8 @@ const SLEEPY_GAP_CYCLES: u64 = 400_000;
 /// How long the responder ignores the stream, so the initiator must fill the ring and wait for credit.
 const STREAM_DELAY_CYCLES: u64 = 4_000_000;
 
+const CORRUPT: &str = "peer corrupted the ring";
+
 struct Log;
 
 impl Write for Log {
@@ -88,6 +90,11 @@ fn pause_for(cycles: u64) {
     }
 }
 
+/// Receives a message that must have at least one word, and returns that word.
+fn recv_word(link: &mut Endpoint, idle: Idle, stats: &mut WaitStats) -> Result<u64, &'static str> {
+    recv(link, idle, stats, |p| p.word(0)).map_err(|_| CORRUPT)?.ok_or("peer sent an empty message")
+}
+
 fn mix(state: u64, word: u64) -> u64 {
     (state ^ word).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29)
 }
@@ -105,11 +112,10 @@ fn initiate(info: &BootInfo) -> Result<(), &'static str> {
     let idle = if wait::has_user_wait() { Idle::UserWait } else { Idle::Spin };
     let mut link = link();
     let mut stats = WaitStats::default();
-    let corrupt = |_| "peer corrupted the ring";
 
     // Rendezvous before the measured window opens.
     send(&mut link, &[u64::MAX])?;
-    recv(&mut link, Idle::Spin, &mut stats, |_| ()).map_err(corrupt)?;
+    recv(&mut link, Idle::Spin, &mut stats, |_| ()).map_err(|_| CORRUPT)?;
 
     hypercall(HYPERCALL_HOT_BEGIN, 0);
     for _ in 0..info.canary_exits {
@@ -118,7 +124,7 @@ fn initiate(info: &BootInfo) -> Result<(), &'static str> {
     for i in 0..info.round_trips {
         let sent = tsc();
         send(&mut link, &[i])?;
-        let echoed = recv(&mut link, Idle::Spin, &mut stats, |p| p.word(0)).map_err(corrupt)?;
+        let echoed = recv_word(&mut link, Idle::Spin, &mut stats)?;
         rtt.record(tsc() - sent);
         if echoed != !i {
             return Err("wrong echo");
@@ -137,14 +143,14 @@ fn initiate(info: &BootInfo) -> Result<(), &'static str> {
         words += payload.len() as u64;
         stalls += send(&mut link, payload)?;
     }
-    let peer_digest = recv(&mut link, Idle::Spin, &mut stats, |p| p.word(0)).map_err(corrupt)?;
+    let peer_digest = recv_word(&mut link, Idle::Spin, &mut stats)?;
     let stream_cycles = tsc() - stream_start;
 
     for i in 0..SLEEPY_ROUNDS {
         pause_for(SLEEPY_GAP_CYCLES);
         let sent = tsc();
         send(&mut link, &[i])?;
-        recv(&mut link, idle, &mut stats, |_| ()).map_err(corrupt)?;
+        recv(&mut link, idle, &mut stats, |_| ()).map_err(|_| CORRUPT)?;
         wake.record(tsc() - sent);
     }
     hypercall(HYPERCALL_HOT_END, 0);
@@ -166,20 +172,19 @@ fn respond(info: &BootInfo) -> Result<(), &'static str> {
     let idle = if wait::has_user_wait() { Idle::UserWait } else { Idle::Spin };
     let mut link = link();
     let mut stats = WaitStats::default();
-    let corrupt = |_| "peer corrupted the ring";
 
-    recv(&mut link, Idle::Spin, &mut stats, |_| ()).map_err(corrupt)?;
+    recv(&mut link, Idle::Spin, &mut stats, |_| ()).map_err(|_| CORRUPT)?;
     hypercall(HYPERCALL_HOT_BEGIN, 0);
     send(&mut link, &[u64::MAX])?;
     for _ in 0..info.round_trips {
-        let word = recv(&mut link, Idle::Spin, &mut stats, |p| p.word(0)).map_err(corrupt)?;
+        let word = recv_word(&mut link, Idle::Spin, &mut stats)?;
         send(&mut link, &[!word])?;
     }
 
     pause_for(STREAM_DELAY_CYCLES);
     let mut digest = 0;
     for i in 0..info.stream_messages {
-        let (len, next) = recv(&mut link, Idle::Spin, &mut stats, |p| (p.len(), p.words().fold(digest, mix))).map_err(corrupt)?;
+        let (len, next) = recv(&mut link, Idle::Spin, &mut stats, |p| (p.len(), p.words().fold(digest, mix))).map_err(|_| CORRUPT)?;
         if len != stream_len(i) {
             return Err("wrong stream length");
         }
@@ -188,7 +193,7 @@ fn respond(info: &BootInfo) -> Result<(), &'static str> {
     send(&mut link, &[digest])?;
 
     for _ in 0..SLEEPY_ROUNDS {
-        let word = recv(&mut link, idle, &mut stats, |p| p.word(0)).map_err(corrupt)?;
+        let word = recv_word(&mut link, idle, &mut stats)?;
         send(&mut link, &[word])?;
     }
     hypercall(HYPERCALL_HOT_END, 0);

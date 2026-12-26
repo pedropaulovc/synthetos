@@ -15,8 +15,9 @@ mod vcpu;
 mod vmx;
 
 use core::arch::global_asm;
+use core::fmt;
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use firmware::{Firmware, MAX_CORES};
 use synthetos_abi::{Attack, BootInfo, CONSOLE, Console, Role};
 use synthetos_plan::{Extent, FRAME, Link, Plan, PlanError, audit};
@@ -30,6 +31,29 @@ const MAX_PARTITIONS: usize = 3;
 
 /// `[entry point, private physical base]` for each core, set before the core starts.
 static LAUNCH: [[AtomicU64; 2]; MAX_CORES] = [const { [const { AtomicU64::new(0) }; 2] }; MAX_CORES];
+
+/// Set when hypervisor code itself faults on any core. Isolation can no longer be trusted, so the
+/// housekeeping core abandons the run.
+static ABORT: AtomicBool = AtomicBool::new(false);
+
+/// Deliberate hypervisor faults on core 1, to test that they are reported and never hang the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u64)]
+pub enum Inject {
+    None,
+    BadHostState,
+    HostException,
+}
+
+static INJECT: AtomicU64 = AtomicU64::new(Inject::None as u64);
+
+pub fn injected(core: usize) -> Inject {
+    match INJECT.load(Ordering::Relaxed) {
+        1 if core == 1 => Inject::BadHostState,
+        2 if core == 1 => Inject::HostException,
+        _ => Inject::None,
+    }
+}
 
 unsafe extern "C" {
     static __image_end: u8;
@@ -47,6 +71,19 @@ extern "C" fn bsp_main(info: u64, magic: u32) -> ! {
     }
     println!("RESULT {verdict}");
     power_off()
+}
+
+/// A fault in the hypervisor itself. The housekeeping core ends the run; any other core raises `ABORT`
+/// and stops, leaving housekeeping to report it.
+pub fn fatal(what: fmt::Arguments) -> ! {
+    const BOOT_CORE: u64 = 1 << 8;
+    println!("FATAL {what}");
+    ABORT.store(true, Ordering::Release);
+    if arch::rdmsr(arch::APIC_BASE) & BOOT_CORE != 0 {
+        println!("RESULT failed");
+        power_off();
+    }
+    arch::halt_forever()
 }
 
 /// Bochs and QEMU exit ports; both are no-ops on real machines, which then reset so that a one-shot
@@ -71,6 +108,13 @@ fn supervise(fw: &Firmware) -> Result<(), &'static str> {
     cpu::init(0);
     let attack = Attack::parse(fw.option("attack").unwrap_or("none")).ok_or("unknown attack")?;
     let count = if attack == Attack::None { 2 } else { MAX_PARTITIONS };
+    let inject = match fw.option("inject").unwrap_or("none") {
+        "none" => Inject::None,
+        "bad_host_state" => Inject::BadHostState,
+        "host_exception" => Inject::HostException,
+        _ => return Err("unknown fault to inject"),
+    };
+    INJECT.store(inject as u64, Ordering::Relaxed);
     let apic = place(fw, count)?;
 
     let plan = plan_memory(fw, count).map_err(describe)?;
@@ -78,7 +122,7 @@ fn supervise(fw: &Firmware) -> Result<(), &'static str> {
     for (core, &id) in apic.iter().enumerate().take(count + 1).skip(1) {
         cpu::start(core, id)?;
     }
-    watch(&plan, fw.number("deadline", 60_000_000_000), &apic);
+    watch(&plan, fw.number("deadline", 60_000_000_000), &apic)?;
     report(&plan, attack)
 }
 
@@ -181,31 +225,47 @@ fn load_partitions(plan: &Plan, fw: &Firmware, attack: Attack, apic: &[u32]) -> 
 extern "C" fn ap_main(core: usize) -> ! {
     cpu::init(core);
     cpu::report_online(core);
+    if injected(core) == Inject::HostException {
+        // SAFETY: raises #UD, which must reach `host_exception`.
+        unsafe { core::arch::asm!("ud2") };
+    }
     let private_pa = LAUNCH[core][1].load(Ordering::Acquire);
     let why = vcpu::run(&Launch { core, entry: LAUNCH[core][0].load(Ordering::Relaxed), private_pa });
     println!("ERROR core {core}: {why}");
     arch::halt_forever()
 }
 
-/// Relays consoles until every partition has stopped, or stops the stragglers at the deadline.
-fn watch(plan: &Plan, deadline: u64, apic: &[u32]) {
+/// Relays consoles until every partition has stopped. Partitions still running at the deadline are
+/// stopped by NMI; a core that ignores those too ends the run.
+fn watch(plan: &Plan, deadline: u64, apic: &[u32]) -> Result<(), &'static str> {
+    const NMI_ATTEMPTS: u32 = 200;
     let started = arch::tsc();
     let mut relays = [const { Relay { cursor: 0, line: [0; 160], len: 0 } }; MAX_PARTITIONS];
-    loop {
+    let mut attempts = 0;
+    let outcome = loop {
         let stopped = (0..plan.partitions()).all(|p| !matches!(STATUS[p + 1].state(), State::Idle | State::Running));
         for (p, relay) in relays.iter_mut().enumerate().take(plan.partitions()) {
             relay.poll(p, plan.memory(p));
         }
+        if ABORT.load(Ordering::Acquire) {
+            break Err("the hypervisor faulted on another core");
+        }
         if stopped {
-            return;
+            break Ok(());
+        }
+        if attempts == NMI_ATTEMPTS {
+            break Err("a core stopped responding");
         }
         if arch::tsc() - started > deadline {
             let running = (1..=plan.partitions()).filter(|&c| STATUS[c].state() == State::Running);
             running.for_each(|core| cpu::send_nmi(apic[core]));
             arch::spin_cycles(1_000_000);
+            attempts += 1;
         }
         core::hint::spin_loop();
-    }
+    };
+    relays.iter_mut().enumerate().for_each(|(p, relay)| relay.flush(p));
+    outcome
 }
 
 /// Copies one partition's console to the serial port a whole line at a time.
@@ -219,16 +279,26 @@ impl Relay {
     fn poll(&mut self, p: usize, memory: Extent) {
         // SAFETY: always-initialised atomics inside planned RAM; the guest's writes are untrusted data.
         let console = unsafe { &*((memory.base + CONSOLE) as *const Console) };
-        let (line, len) = (&mut self.line, &mut self.len);
-        console.drain(&mut self.cursor, |byte| {
-            if byte != b'\n' && *len < line.len() {
-                line[*len] = byte;
-                *len += 1;
-                return;
-            }
-            println!("[p{p}] {}", core::str::from_utf8(&line[..*len]).unwrap_or("?"));
-            *len = 0;
-        });
+        let mut cursor = self.cursor;
+        console.drain(&mut cursor, |byte| self.accept(p, byte));
+        self.cursor = cursor;
+    }
+
+    fn accept(&mut self, p: usize, byte: u8) {
+        if byte == b'\n' || self.len == self.line.len() {
+            self.flush(p);
+        }
+        if byte != b'\n' {
+            self.line[self.len] = byte;
+            self.len += 1;
+        }
+    }
+
+    fn flush(&mut self, p: usize) {
+        if self.len > 0 {
+            println!("[p{p}] {}", core::str::from_utf8(&self.line[..self.len]).unwrap_or("?"));
+            self.len = 0;
+        }
     }
 }
 
@@ -280,12 +350,10 @@ extern "C" fn host_exception(frame: &ExceptionFrame) {
     let cr2: u64;
     // SAFETY: reading CR2 has no side effects.
     unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2, options(nomem, nostack)) };
-    println!("FATAL host exception {} error={:#x} rip={:#x} cr2={cr2:#x}", frame.vector, frame.error, frame.rip);
-    arch::halt_forever()
+    fatal(format_args!("host exception {} error={:#x} rip={:#x} cr2={cr2:#x}", frame.vector, frame.error, frame.rip))
 }
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
-    println!("FATAL {info}");
-    arch::halt_forever()
+    fatal(format_args!("{info}"))
 }

@@ -6,8 +6,8 @@
 use crate::arch::{self, cpuid, rdmsr};
 use crate::cpu::{self, PerCore};
 use crate::firmware::MAX_CORES;
-use crate::println;
 use crate::vmx::{self, field};
+use crate::{Inject, injected};
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicU64, Ordering};
 use synthetos_abi::{self as abi, BOOT_INFO, PAGE_TABLES, PRIVATE_VA, STACK_TOP};
@@ -31,6 +31,9 @@ pub enum State {
     Failed,
 }
 
+/// `Status::hot_start` while no measured window is open.
+const NO_WINDOW: u64 = u64::MAX;
+
 /// Written by the partition's core, read by the housekeeping core.
 pub struct Status {
     state: AtomicU64,
@@ -53,7 +56,7 @@ impl Status {
             code: AtomicU64::new(0),
             exits: AtomicU64::new(0),
             cpuid_exits: AtomicU64::new(0),
-            hot_start: AtomicU64::new(0),
+            hot_start: AtomicU64::new(NO_WINDOW),
             hot_exits: AtomicU64::new(0),
             hot_windows: AtomicU64::new(0),
             reason: AtomicU64::new(0),
@@ -182,8 +185,11 @@ fn write_controls(core: usize) -> Result<(), &'static str> {
     let c = vmx::Controls::negotiate()?;
     // SAFETY: the EPT was built and audited before this core started.
     let ept = unsafe { (*EPT.get(core)).eptp() };
-    const CR0_NE: u64 = 1 << 5;
+    // Bits the guest may not change: any attempt exits and ends the partition. Partitions live in 64-bit
+    // mode for good, and turning caching off would slow every partition down.
+    const CR0_PE_NE_PG: u64 = 1 | 1 << 5 | 1 << 31;
     const CR0_CACHE_BITS: u64 = 3 << 29;
+    const CR4_PAE: u64 = 1 << 5;
     write_all(&[
         (field::PIN, c.pin.into()),
         (field::PROC, c.proc.into()),
@@ -199,11 +205,10 @@ fn write_controls(core: usize) -> Result<(), &'static str> {
         (field::EXIT_MSR_LOADS, 0),
         (field::ENTRY_MSR_LOADS, 0),
         (field::ENTRY_EVENT, 0),
-        // The guest may not disable caching (it would slow every partition) or see VMXE.
-        (field::CR0_MASK, CR0_NE | CR0_CACHE_BITS),
-        (field::CR0_SHADOW, CR0_NE),
-        (field::CR4_MASK, vmx::CR4_VMXE),
-        (field::CR4_SHADOW, 0),
+        (field::CR0_MASK, CR0_PE_NE_PG | CR0_CACHE_BITS),
+        (field::CR0_SHADOW, CR0_PE_NE_PG),
+        (field::CR4_MASK, CR4_PAE | vmx::CR4_VMXE),
+        (field::CR4_SHADOW, CR4_PAE),
     ])
 }
 
@@ -256,7 +261,7 @@ fn write_host(core: usize) -> Result<(), &'static str> {
         (field::HOST_CR3, arch::cr3()),
         (field::HOST_CR4, arch::cr4()),
         (field::HOST_EFER, rdmsr(arch::EFER)),
-        (field::HOST_CS, cpu::CODE.into()),
+        (field::HOST_CS, if injected(core) == Inject::BadHostState { 0 } else { cpu::CODE.into() }),
         (field::HOST_SS, cpu::DATA.into()),
         (field::HOST_DS, cpu::DATA.into()),
         (field::HOST_ES, cpu::DATA.into()),
@@ -284,17 +289,19 @@ extern "C" fn vm_exit_handler(regs: &mut Registers) {
     let status = &STATUS[regs.core as usize];
     let exits = status.exits.fetch_add(1, Ordering::Relaxed) + 1;
     let reason = vmx::read(field::REASON);
+    let window = status.hot_start.load(Ordering::Relaxed);
     match (reason & 0xffff, regs.rax) {
         (REASON_CPUID, _) => {
             status.cpuid_exits.fetch_add(1, Ordering::Relaxed);
             emulate_cpuid(regs);
         }
-        (REASON_VMCALL, abi::HYPERCALL_HOT_BEGIN) => status.hot_start.store(exits, Ordering::Relaxed),
-        (REASON_VMCALL, abi::HYPERCALL_HOT_END) => {
+        // Markers out of order fall through to `kill`, so a guest cannot fake a clean window.
+        (REASON_VMCALL, abi::HYPERCALL_HOT_BEGIN) if window == NO_WINDOW => status.hot_start.store(exits, Ordering::Relaxed),
+        (REASON_VMCALL, abi::HYPERCALL_HOT_END) if window != NO_WINDOW => {
             // Exits strictly between the two markers.
-            let inside = exits - status.hot_start.load(Ordering::Relaxed) - 1;
-            status.hot_exits.fetch_add(inside, Ordering::Relaxed);
+            status.hot_exits.fetch_add(exits - window - 1, Ordering::Relaxed);
             status.hot_windows.fetch_add(1, Ordering::Relaxed);
+            status.hot_start.store(NO_WINDOW, Ordering::Relaxed);
         }
         (REASON_VMCALL, abi::HYPERCALL_DONE) => {
             status.code.store(regs.rbx, Ordering::Relaxed);
@@ -330,14 +337,12 @@ fn emulate_cpuid(regs: &mut Registers) {
 
 #[unsafe(no_mangle)]
 extern "C" fn vm_launch_failed() -> ! {
-    println!("FATAL VMLAUNCH failed, VM-instruction error {}", vmx::read(field::INSTRUCTION_ERROR));
-    arch::halt_forever()
+    crate::fatal(format_args!("VMLAUNCH failed, VM-instruction error {}", vmx::read(field::INSTRUCTION_ERROR)))
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn vm_resume_failed() -> ! {
-    println!("FATAL VMRESUME failed, VM-instruction error {}", vmx::read(field::INSTRUCTION_ERROR));
-    arch::halt_forever()
+    crate::fatal(format_args!("VMRESUME failed, VM-instruction error {}", vmx::read(field::INSTRUCTION_ERROR)))
 }
 
 pub fn reason_name(reason: u64) -> &'static str {
