@@ -1,5 +1,5 @@
 //! Per-core state: descriptor tables, stacks, startup IPIs and x2APIC.
-use crate::arch::{self, rdmsr, wrmsr};
+use crate::arch::{self, cpuid, rdmsr, wrmsr};
 use crate::firmware::MAX_CORES;
 use core::arch::asm;
 use core::cell::UnsafeCell;
@@ -207,6 +207,45 @@ pub fn pin_uncore() {
     let Uncore { max, .. } = uncore();
     // SAFETY: the minimum may be anything up to the maximum, which stays as the firmware set it.
     unsafe { wrmsr(UNCORE_LIMIT, max << 8 | max) };
+}
+
+const MCU_OPT_CTRL: u32 = 0x123;
+const IGNORE_UMONITOR: u64 = 1 << 6;
+
+static UMONITOR_ALLOWED: AtomicBool = AtomicBool::new(false);
+
+/// What this CPU does with UMONITOR.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Umonitor {
+    /// The CPU has no switch for it, so it does what the manual says.
+    Works,
+    /// The switch exists and is set to watch.
+    SwitchedOn,
+    /// It arms nothing, so UMWAIT returns at once. Microcode for Sapphire Rapids and later servers sets this by
+    /// default, because arming too many addresses slows every core (Intel document 826393).
+    Ignored,
+}
+
+pub fn umonitor() -> Umonitor {
+    const ARCH_CAPABILITIES: u32 = 0x10A;
+    let has_capabilities = cpuid(0, 0)[0] >= 7 && cpuid(7, 0)[3] & (1 << 29) != 0;
+    if !has_capabilities || rdmsr(ARCH_CAPABILITIES) & (1 << 29) == 0 {
+        return Umonitor::Works;
+    }
+    if rdmsr(MCU_OPT_CTRL) & IGNORE_UMONITOR == 0 { Umonitor::SwitchedOn } else { Umonitor::Ignored }
+}
+
+/// Lets partitions launched from now on arm the address monitor even where microcode turned it off.
+pub fn allow_umonitor() {
+    UMONITOR_ALLOWED.store(true, Ordering::Release);
+}
+
+/// Each partition core calls this before a launch; the switch is per thread.
+pub fn apply_umonitor() {
+    if UMONITOR_ALLOWED.load(Ordering::Acquire) && umonitor() == Umonitor::Ignored {
+        // SAFETY: the switch exists, and clearing it restores UMONITOR's documented behaviour.
+        unsafe { wrmsr(MCU_OPT_CTRL, rdmsr(MCU_OPT_CTRL) & !IGNORE_UMONITOR) };
+    }
 }
 
 /// Interrupts waiting in this core's local APIC. Partitions run with interrupts masked, so one would stay pending

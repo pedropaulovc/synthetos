@@ -190,6 +190,7 @@ fn prepare(launch: &Launch) -> Result<(), &'static str> {
     if vmx::has_user_wait() {
         // SAFETY: 0 = no operating-system cap on UMWAIT duration, C0.2 allowed.
         unsafe { arch::wrmsr(arch::UMWAIT_CONTROL, 0) };
+        cpu::apply_umonitor();
     }
     write_controls(core)?;
     write_guest(launch)?;

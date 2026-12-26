@@ -153,6 +153,9 @@ fn supervise(fw: &Firmware) -> Result<(), &'static str> {
         _ => return Err("unknown fault to inject"),
     };
     INJECT.store(inject as u64, Ordering::Relaxed);
+    if fw.option("umonitor") == Some("on") && fw.option("suite") != Some("drift") {
+        cpu::allow_umonitor();
+    }
     match fw.option("suite") {
         None => run_one(fw),
         Some("all") => run_suite(fw),
@@ -195,8 +198,15 @@ fn run_suite(fw: &Firmware) -> Result<(), &'static str> {
         if attack == Attack::Hang { Scenario { deadline: 1_000_000_000, ..usual } } else { usual }
     });
     let (mut passed, mut total) = (0, 0);
+    let show_uncore = fw.option("uncore") == Some("show");
     for scenario in [measured, canary].into_iter().chain(attacks) {
+        if show_uncore {
+            println!("MESH before {}: {:?}", scenario.name, cpu::uncore());
+        }
         let plan = execute(fw, &scenario, &apic)?;
+        if show_uncore {
+            println!("MESH after {}: {:?}", scenario.name, cpu::uncore());
+        }
         let verdict = report(&plan, &scenario);
         // The canary's exits must be the only thing wrong with its run.
         let pass = if scenario.canary_exits > 0 { verdict.is_err() && finished(1, CANARY_EXITS) && finished(2, 0) } else { verdict.is_ok() };
@@ -209,16 +219,21 @@ fn run_suite(fw: &Firmware) -> Result<(), &'static str> {
 }
 
 /// The same measurement many times over, to see whether latency holds still. With `uncore=pin`, the clock of the mesh
-/// between the cores is printed each round and fixed at its maximum for the second half.
+/// between the cores is printed each round and fixed at its maximum for the second half. With `umonitor=on`, partitions
+/// may arm the address monitor in the second half only.
 fn run_drift(fw: &Firmware) -> Result<(), &'static str> {
     const ROUNDS: u64 = 16;
     let pin = fw.option("uncore") == Some("pin");
+    let watch_lines = fw.option("umonitor") == Some("on");
     let apic = start_cores(fw, 2)?;
     let usual = Scenario::new("drift", Attack::None);
     let scenario = Scenario { round_trips: fw.number("round_trips", usual.round_trips), stream_messages: fw.number("stream", usual.stream_messages), ..usual };
     for round in 0..ROUNDS {
         if pin && round == ROUNDS / 2 {
             cpu::pin_uncore();
+        }
+        if watch_lines && round == ROUNDS / 2 {
+            cpu::allow_umonitor();
         }
         println!("DRIFT round={round} uncore={:?}", pin.then(cpu::uncore));
         let plan = execute(fw, &scenario, &apic)?;
@@ -237,7 +252,7 @@ fn describe_cpu() {
     // Leaf 0x15: TSC = crystal * EBX / EAX. Zero when the CPU does not say.
     let [denominator, numerator, crystal, _] = if arch::cpuid(0, 0)[0] >= 0x15 { arch::cpuid(0x15, 0) } else { [0; 4] };
     let tsc_hz = (u64::from(crystal) * u64::from(numerator)).checked_div(denominator.into()).unwrap_or(0);
-    println!("CPU family={family} model={model:#x} stepping={} tsc_hz={tsc_hz} user_wait={}", signature & 0xf, vmx::has_user_wait());
+    println!("CPU family={family} model={model:#x} stepping={} tsc_hz={tsc_hz} user_wait={} umonitor={:?}", signature & 0xf, vmx::has_user_wait(), cpu::umonitor());
 }
 
 fn start_cores(fw: &Firmware, count: usize) -> Result<[u32; MAX_CORES], &'static str> {
