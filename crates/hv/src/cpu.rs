@@ -183,6 +183,32 @@ pub fn report_online(core: usize) {
     ONLINE[core].store(true, Ordering::Release);
 }
 
+const UNCORE_LIMIT: u32 = 0x620;
+const UNCORE_CURRENT: u32 = 0x621;
+
+/// Mesh clock now, and its allowed range, in units of 100 MHz.
+#[derive(Debug)]
+#[allow(dead_code)] // read through Debug
+pub struct Uncore {
+    now: u64,
+    min: u64,
+    max: u64,
+}
+
+/// These registers exist on Sapphire Rapids and Emerald Rapids servers, but not in an emulator that copies the CPU
+/// model, so they are read only when the command line asks.
+pub fn uncore() -> Uncore {
+    let limit = rdmsr(UNCORE_LIMIT);
+    Uncore { now: rdmsr(UNCORE_CURRENT) & 0x7f, min: limit >> 8 & 0x7f, max: limit & 0x7f }
+}
+
+/// Holds the mesh at its maximum clock until reset.
+pub fn pin_uncore() {
+    let Uncore { max, .. } = uncore();
+    // SAFETY: the minimum may be anything up to the maximum, which stays as the firmware set it.
+    unsafe { wrmsr(UNCORE_LIMIT, max << 8 | max) };
+}
+
 /// The last resort for restarting a machine: an exception with no handler to take it.
 pub fn triple_fault() -> ! {
     let nothing = TableRegister { limit: 0, base: 0 };

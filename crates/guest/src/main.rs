@@ -117,6 +117,7 @@ fn initiate(info: &BootInfo) -> Result<(), &'static str> {
     send(&mut link, &[u64::MAX])?;
     recv(&mut link, Idle::Spin, &mut stats, |_| ()).map_err(|_| CORRUPT)?;
 
+    let clocks = wait::clocks();
     hypercall(HYPERCALL_HOT_BEGIN, 0);
     for _ in 0..info.canary_exits {
         wait::has_user_wait();
@@ -155,6 +156,8 @@ fn initiate(info: &BootInfo) -> Result<(), &'static str> {
     }
     hypercall(HYPERCALL_HOT_END, 0);
 
+    let [actual, nominal] = core::array::from_fn(|i| wait::clocks()[i] - clocks[i]);
+    log!("core_clock percent_of_tsc={}", (actual * 100).checked_div(nominal).unwrap_or(0));
     log!("rtt_cycles n={} min={} p50={} p99={} p999={} max={}", info.round_trips, rtt.min(), rtt.quantile(5000), rtt.quantile(9900), rtt.quantile(9990), rtt.max());
     log!("stream messages={} bytes={} cycles={stream_cycles} full_ring_stalls={stalls}", info.stream_messages, words * 8);
     log!("wake_cycles n={SLEEPY_ROUNDS} min={} p50={} p99={} max={}", wake.min(), wake.quantile(5000), wake.quantile(9900), wake.max());
@@ -199,9 +202,9 @@ fn respond(info: &BootInfo) -> Result<(), &'static str> {
     hypercall(HYPERCALL_HOT_END, 0);
 
     let mode = if idle == Idle::UserWait { "umwait" } else { "spin" };
-    log!("idle={mode} naps={} woken_by_store={}", stats.naps, stats.woken_by_store);
-    if stats.woken_by_store != stats.naps {
-        return Err("a nap ended by timeout instead of by the peer's store");
+    log!("idle={mode} naps={} by_store={} spurious={} expired={} slept_cycles={}", stats.naps, stats.by_store, stats.spurious, stats.expired, stats.slept_cycles);
+    if stats.expired > 0 {
+        return Err("a nap slept through the peer's store");
     }
     if idle == Idle::UserWait && stats.naps < SLEEPY_ROUNDS / 2 {
         return Err("UMWAIT was barely exercised");

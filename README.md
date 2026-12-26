@@ -20,7 +20,7 @@ from Phase 2 on.
 
 ```sh
 scripts/get-bochs.sh      # once, about 90 s; also needs grub-pc-bin, xorriso, mtools
-make test                 # unit tests, then 21 boots in the emulator (about 2 min)
+make test                 # unit tests, then 22 boots in the emulator (about 2 min)
 make prove                # Kani proofs (about 4 min)
 cargo run --release -p synthetos-bench -- 0 1    # ring latency between CPUs 0 and 1
 ```

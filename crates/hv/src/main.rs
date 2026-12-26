@@ -156,6 +156,7 @@ fn supervise(fw: &Firmware) -> Result<(), &'static str> {
     match fw.option("suite") {
         None => run_one(fw),
         Some("all") => run_suite(fw),
+        Some("drift") => run_drift(fw),
         Some(_) => Err("unknown suite"),
     }
 }
@@ -205,6 +206,26 @@ fn run_suite(fw: &Firmware) -> Result<(), &'static str> {
     }
     println!("SUITE {passed}/{total}");
     if passed == total { Ok(()) } else { Err("not every scenario passed") }
+}
+
+/// The same measurement many times over, to see whether latency holds still. With `uncore=pin`, the clock of the mesh
+/// between the cores is printed each round and fixed at its maximum for the second half.
+fn run_drift(fw: &Firmware) -> Result<(), &'static str> {
+    const ROUNDS: u64 = 16;
+    let pin = fw.option("uncore") == Some("pin");
+    let apic = start_cores(fw, 2)?;
+    let usual = Scenario::new("drift", Attack::None);
+    let scenario = Scenario { round_trips: fw.number("round_trips", usual.round_trips), stream_messages: fw.number("stream", usual.stream_messages), ..usual };
+    for round in 0..ROUNDS {
+        if pin && round == ROUNDS / 2 {
+            cpu::pin_uncore();
+        }
+        println!("DRIFT round={round} uncore={:?}", pin.then(cpu::uncore));
+        let plan = execute(fw, &scenario, &apic)?;
+        println!("DRIFT round={round} after uncore={:?}", pin.then(cpu::uncore));
+        report(&plan, &scenario)?;
+    }
+    Ok(())
 }
 
 fn describe_cpu() {

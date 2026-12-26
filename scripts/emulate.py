@@ -40,6 +40,7 @@ CONTROLS = {
     "host_exception": r"^FATAL host exception 6 ",
 }
 CMDLINES = {
+    "drift": "suite=drift round_trips=1000 stream=5000",
     "suite": "suite=all",
     "canary": "canary=3",
     "bad_host_state": "inject=bad_host_state",
@@ -97,6 +98,8 @@ def verdict(name: str, output: str) -> list[str]:
         seen = find(r"^SCENARIO (\w+) (\w+)$")
         problems = [] if find(r"^RESULT ok$") else ["the suite did not report success"]
         return problems + ([] if seen == wanted else [f"wanted {wanted}, saw {seen}"])
+    if name == "drift":
+        return [] if find(r"^RESULT ok$") and len(find(r"^DRIFT round=(\d+) uncore=")) == 16 else ["the drift suite did not finish"]
     if name in CONTROLS:
         reported = find(r"^RESULT failed$") and find(CONTROLS[name])
         return [] if reported else ["a deliberate failure was not reported"]
@@ -104,8 +107,9 @@ def verdict(name: str, output: str) -> list[str]:
     hot = find(r"^PARTITION p([01]) .*hot_windows=(\d+) hot_exits=(\d+)$")
     if hot != [("0", "1", "0"), ("1", "1", "0")]:
         problems.append(f"working partitions were interposed on: {hot}")
-    if not find(r"^\[p1\] idle=umwait "):
-        problems.append("the responder did not use UMWAIT")
+    # The emulator only ends a nap for a store, so here every one must be the peer's.
+    if not find(r"^\[p1\] idle=umwait naps=200 by_store=200 spurious=0 expired=0 "):
+        problems.append("naps did not all end with a message")
     expected_reason = SCENARIOS[name]
     threads_per_core = 2 if name == "hyperthreads" else 1
     cores = [int(apic) // threads_per_core for apic in find(r"^PLACE p\d apic=(\d+) ")]
@@ -121,7 +125,7 @@ def verdict(name: str, output: str) -> list[str]:
 def main() -> int:
     elf = Path(sys.argv[1])
     bochs = Path(os.environ.get("BOCHS", Path.home() / ".cache/synthetos/bochs/bochs"))
-    names = sys.argv[2:] or [*SCENARIOS, *CONTROLS, "suite"]
+    names = sys.argv[2:] or [*SCENARIOS, *CONTROLS, "suite", "drift"]
     results = Path("results")
     results.mkdir(exist_ok=True)
     failures = 0
@@ -130,7 +134,7 @@ def main() -> int:
         # sockets:cores:threads. With two threads per core, partitions must still land on distinct cores.
         topology = "1:4:2" if name == "hyperthreads" else "4:1:1"
         started = time.monotonic()
-        output, log = boot(elf, cmdline, topology, bochs, timeout=180 if name == "suite" else 60)
+        output, log = boot(elf, cmdline, topology, bochs, timeout=180 if name in ("suite", "drift") else 60)
         (results / f"{name}.log").write_text(output)
         problems = verdict(name, output)
         failures += bool(problems)

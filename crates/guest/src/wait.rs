@@ -12,10 +12,15 @@ pub enum Idle {
     UserWait,
 }
 
+/// Why naps ended. On hardware a nap can end for reasons of the CPU's own, so a wakeup counts as the peer's
+/// only if there is a message to show for it.
 #[derive(Default)]
 pub struct WaitStats {
     pub naps: u64,
-    pub woken_by_store: u64,
+    pub by_store: u64,
+    pub spurious: u64,
+    pub expired: u64,
+    pub slept_cycles: u64,
 }
 
 pub fn tsc() -> u64 {
@@ -39,7 +44,10 @@ pub fn recv<R>(link: &mut Endpoint, idle: Idle, stats: &mut WaitStats, mut consu
                 other => return other,
             }
         }
-        if idle == Idle::UserWait {
+        if idle == Idle::Spin {
+            continue;
+        }
+        loop {
             // SAFETY: the doorbell is mapped, write-back memory.
             unsafe { asm!("umonitor {}", in(reg) link.doorbell(), options(nostack)) };
             // Re-check after arming: a store that landed before UMONITOR would not wake us.
@@ -47,19 +55,38 @@ pub fn recv<R>(link: &mut Endpoint, idle: Idle, stats: &mut WaitStats, mut consu
                 Err(RecvError::Empty) => {}
                 other => return other,
             }
+            let asleep = tsc();
+            nap(asleep + NAP_CYCLES);
+            let slept = tsc() - asleep;
             stats.naps += 1;
-            stats.woken_by_store += u64::from(!nap(tsc() + NAP_CYCLES));
+            stats.slept_cycles += slept;
+            match link.try_recv(&mut consume) {
+                Err(RecvError::Empty) if slept >= NAP_CYCLES => stats.expired += 1,
+                Err(RecvError::Empty) => stats.spurious += 1,
+                other => {
+                    stats.by_store += 1;
+                    return other;
+                }
+            }
         }
     }
 }
 
-/// Sleeps in C0.2 until the monitored line changes or `deadline`. Returns true on timeout.
-fn nap(deadline: u64) -> bool {
-    let timed_out: u8;
-    // SAFETY: UMWAIT only pauses this core. Its carry flag reports only the IA32_UMWAIT_CONTROL cap,
-    // which the hypervisor disables, so expiry is judged from the clock instead.
-    unsafe {
-        asm!("umwait ecx", "setc {}", out(reg_byte) timed_out, in("ecx") 0, in("eax") deadline as u32, in("edx") (deadline >> 32) as u32, options(nostack));
+/// Sleeps in C0.2 until the monitored line changes, `deadline` passes, or the CPU decides to wake.
+fn nap(deadline: u64) {
+    // SAFETY: UMWAIT only pauses this core.
+    unsafe { asm!("umwait ecx", in("ecx") 0, in("eax") deadline as u32, in("edx") (deadline >> 32) as u32, options(nostack)) };
+}
+
+/// APERF and MPERF: cycles at the real and at the nominal clock. Zero if the CPU has no such counters.
+pub fn clocks() -> [u64; 2] {
+    if core::arch::x86_64::__cpuid(6).ecx & 1 == 0 {
+        return [0; 2];
     }
-    timed_out != 0 || tsc() >= deadline
+    [0xE8, 0xE7].map(|msr| {
+        let (lo, hi): (u32, u32);
+        // SAFETY: CPUID reports the counters, and the hypervisor lets partitions read them.
+        unsafe { asm!("rdmsr", in("ecx") msr, out("eax") lo, out("edx") hi, options(nomem, nostack)) };
+        u64::from(hi) << 32 | u64::from(lo)
+    })
 }
