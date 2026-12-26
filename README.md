@@ -37,3 +37,7 @@ cargo run --release -p synthetos-bench -- 0 1    # ring latency between CPUs 0 a
 | `guest` | Test unikernel: ping-pong, streaming, UMWAIT, and the attacks |
 | `abi` | What the hypervisor and its guests agree on |
 | `bench` | Ring latency on Linux, next to the hardware floor |
+
+## License
+
+[MIT](LICENSE)
