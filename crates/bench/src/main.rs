@@ -9,7 +9,6 @@
 //! Usage: synthetos-bench CPU_A CPU_B [round_trips]
 use core::arch::x86_64::{_mm_lfence, _rdtsc};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
 use synthetos_ring::{Endpoint, LinkPage, RecvError, SLOT_WORDS, SendError};
 
 const STREAM: u64 = 4_000_000;
@@ -95,10 +94,18 @@ fn report(name: &str, samples: &mut [u64], rate: f64) {
     println!("{name}_rtt_ns min={:.0} p50={:.0} p99={:.0} p99.9={:.0} max={:.0}", q(0.0), q(0.5), q(0.99), q(0.999), q(1.0));
 }
 
+/// CLOCK_MONOTONIC_RAW, because `Instant` follows NTP corrections. Shortly after boot those bent it by 9%.
+fn raw_ns() -> u64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: plain syscall writing to a valid timespec.
+    assert_eq!(unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC_RAW, &mut t) }, 0);
+    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
+}
+
 fn cycles_per_ns() -> f64 {
-    let (wall, start) = (Instant::now(), now());
-    while wall.elapsed().as_millis() < 200 {}
-    (now() - start) as f64 / wall.elapsed().as_nanos() as f64
+    let (wall, start) = (raw_ns(), now());
+    while raw_ns() - wall < 200_000_000 {}
+    (now() - start) as f64 / (raw_ns() - wall) as f64
 }
 
 fn main() {
