@@ -10,7 +10,7 @@ written by hand. [docs/proposal.md](docs/proposal.md) has the full plan;
 - Boots under Bochs' Sapphire Rapids model. **Not yet run on real hardware.**
 - Gives each partition its own physical core and 2 MiB identity-mapped memory.
 - Two partitions exchange messages over shared memory with zero VM exits in the measured window.
-- A third, hostile partition tries twelve ways out. Each one is stopped, and the other two finish
+- A third, hostile partition tries fourteen ways out. Each one is stopped, and the other two finish
   their work undisturbed.
 
 Not there yet: IOMMU, device passthrough, multi-core partitions, cache partitioning, and everything
@@ -20,7 +20,7 @@ from Phase 2 on.
 
 ```sh
 scripts/get-bochs.sh      # once, about 90 s; also needs grub-pc-bin, xorriso, mtools
-make test                 # unit tests, then 15 boots in the emulator (about 1 min)
+make test                 # unit tests, then 19 boots in the emulator (about 1 min)
 make prove                # Kani proofs (about 4 min)
 cargo run --release -p synthetos-bench -- 0 1    # ring latency between CPUs 0 and 1
 ```

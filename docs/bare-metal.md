@@ -37,5 +37,5 @@ The host boots SynthetOS once, prints its report on COM1 and resets into Linux.
 1. `RESULT ok` with `hot_exits=0` for p0 and p1.
 2. `rtt_cycles`, divided by the TSC frequency, against `synthetos-bench` on the same two cores under Linux.
 3. `FATAL VMLAUNCH failed, VM-instruction error 7` or `8`: a control or host-state field the emulator
-   tolerated. `entry_failure`: guest state.
+   tolerated. The run then reports `RESULT failed` and resets. `entry_failure`: guest state.
 4. The attack scenarios, one boot each: `boot-once.sh ./synthetos-hv attack=send_init_ipi`.

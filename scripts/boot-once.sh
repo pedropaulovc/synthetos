@@ -14,12 +14,14 @@ grep -qw waitpkg /proc/cpuinfo || echo "warning: no UMWAIT; partitions will spin
 grub-file --is-x86-multiboot2 "$elf"
 
 install -m 0644 "$elf" /boot/synthetos-hv
+# GRUB sees paths relative to the file system that holds /boot, which may be a partition of its own.
+image="$(grub-mkrelpath /boot/synthetos-hv)"
 cat > /etc/grub.d/45_synthetos <<GRUB
 #!/bin/sh
 cat <<'ENTRY'
 menuentry 'synthetos' --id synthetos {
-    search --no-floppy --file --set=root /boot/synthetos-hv
-    multiboot2 /boot/synthetos-hv $cmdline
+    search --no-floppy --file --set=root $image
+    multiboot2 $image $cmdline
     boot
 }
 ENTRY

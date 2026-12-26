@@ -22,31 +22,37 @@ use UMWAIT wakeups instead.
 **4. Partitions must not share a physical core.** "1:1 pinning" over APIC IDs can land two partitions on
 sibling hyperthreads. Placement now uses one thread per physical core.
 
+**5. Guests stay in 64-bit mode, and their memory stays write-back.** With unrestricted guest enabled, a
+partition could turn paging off and carry on in 32-bit mode, still confined but in a state nobody planned for.
+Unrestricted guest is now off and those control bits are locked. EPT entries also ignore the guest's PAT, so its
+page tables cannot make shared memory uncacheable.
+
 ## Claims to restate
 
-**5. "Zero VM exits" holds for the hot path only.** CPUID, INVD, XSETBV and the VMX instructions always
+**6. "Zero VM exits" holds for the hot path only.** CPUID, INVD, XSETBV and the VMX instructions always
 exit on Intel. A partition here takes one CPUID exit at start-up. What is tested is zero exits between two
 markers, with a control run that causes exits on purpose and must fail.
 
-**6. Nested page walks shrink; they do not go away.** EPT is what isolates the partitions, so it cannot be
+**7. Nested page walks shrink; they do not go away.** EPT is what isolates the partitions, so it cannot be
 dropped. With *g* guest and *h* host levels a TLB miss costs up to (g+1)(h+1)−1 memory references: 24 with
 4 KiB pages at both levels, 15 with 2 MiB, 8 with 1 GiB.
 
-**7. Sub-100 ns ping-pong is below the hardware floor on the one server CPU measured so far.** Two
-threads on a cloud Ice Lake VM (2.6 GHz TSC, two vCPUs), three runs of 2 million round trips:
+**8. Sub-100 ns ping-pong is below the hardware floor on both server CPUs measured so far.** Two threads on
+a two-vCPU cloud VM, 2 million round trips per run. The VM moved to a newer host between the two sessions:
 
-| | best | median | p99 |
-|---|---|---|---|
-| One bare cache line each way | 122–138 ns | 208–220 ns | 260–267 ns |
-| This ring | 252–273 ns | 458–468 ns | 646–685 ns |
+| Median round trip | Ice Lake (3 runs) | Emerald Rapids (5 runs) |
+|---|---|---|
+| One bare cache line each way | 208–220 ns | 352–497 ns |
+| This ring | 458–468 ns | 1030–1161 ns |
 
-No protocol can beat the first row on those cores. Caveats: this is a VM, so tail values include
-hypervisor noise, and Sapphire Rapids will differ. Proposed Phase 1 metric: **median ring round trip within
-1.25× of the cache-line floor on the same cores.** The ring is at about 2.1× because a message touches
-three lines (payload, descriptor, cursor). Putting small payloads in the descriptor line is the obvious
-first layout for the optimizer to discover.
+No protocol can beat the first row on those cores. The best single exchange seen was 122 ns. These are VMs, so
+the numbers include hypervisor noise and an unknown core placement; the same code differing by 2× between hosts
+is itself a reason to measure on bare metal. Proposed Phase 1 metric: **median ring round trip within 1.25× of
+the cache-line floor on the same cores.** The ring is at 2.1× to 3.0× because a message touches three lines
+(payload, descriptor, cursor). Putting small payloads in the descriptor line is the obvious first layout for the
+optimizer to discover.
 
-**8. "Formally verified" currently means two components.** Kani proves, for all 64-bit inputs, that an
+**9. "Formally verified" currently means two components.** Kani proves, for all 64-bit inputs, that an
 accepted plan never lets two partitions write the same frame or reach the hypervisor (up to three
 partitions and two links), and that no descriptor or cursor written by a hostile peer escapes the arena.
 Deleting one overlap check makes the first proof fail. The EPT builder is checked by an audit at every
@@ -54,19 +60,19 @@ boot, not proved. The VMCS setup, assembly and exit handler are only tested.
 
 ## Before Phase 3
 
-**9. Two systems now overlap the thesis and belong in the baselines.**
+**10. Two systems now overlap the thesis and belong in the baselines.**
 [zapOS](https://arxiv.org/abs/2612.26896) (December 2026) lets an agent replace kernel policies at run time
 on Linux and on Asterinas. [Wayfinder](https://arxiv.org/abs/2603.23425) (EuroSys '26) searches Unikraft and
 Linux configurations. Neither changes data layouts, which is the part of the proposal still unclaimed.
 
-**10. SPECrate may have little to win.** Wayfinder got 1.24× on Nginx but 1.02× on the compute-bound NAS
+**11. SPECrate may have little to win.** Wayfinder got 1.24× on Nginx but 1.02× on the compute-bound NAS
 benchmarks. If the same holds here, SPECrate cannot carry the headline result.
 
-**11. The cost function needs guards.** In zapOS's search, one policy scored 31× by switching off a memory
+**12. The cost function needs guards.** In zapOS's search, one policy scored 31× by switching off a memory
 limit. `J(θ)` as written would promote that. Correctness checks have to be part of the evaluation.
 
-**12. 50 ms per evaluation is too short for p99.9.** At 100,000 requests per second, 50 ms contains five
+**13. 50 ms per evaluation is too short for p99.9.** At 100,000 requests per second, 50 ms contains five
 samples beyond p99.9. Use short runs to reject candidates and long runs to rank the survivors.
 
-**13. Budget for more system calls.** The proposal cites Junction for a subset of about 60. The Junction paper
+**14. Budget for more system calls.** The proposal cites Junction for a subset of about 60. The Junction paper
 reports 126.

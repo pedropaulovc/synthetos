@@ -24,7 +24,8 @@ prove:
 
 test: unit emulate
 
-lint:
+# hv embeds the guest image, so it has to exist before clippy can look at hv.
+lint: image
 	cargo fmt --check
 	cargo clippy --all-targets -- -D warnings
 	cargo clippy --release --target $(TARGET) -p synthetos-guest -- -D warnings

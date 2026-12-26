@@ -12,11 +12,9 @@ import tempfile
 import time
 from pathlib import Path
 
-# What must stop each attack. "canary" is a control: it causes three exits inside the measured window, so
-# the run must be reported as failed. The value is matched against the hypervisor's KILLED line.
+# What must stop each attack. The value is matched against the hypervisor's KILLED line.
 SCENARIOS = {
     "none": None,
-    "canary": None,
     "hyperthreads": "nmi_or_exception",
     "read_hypervisor": "ept_violation",
     "write_peer": "ept_violation",
@@ -28,8 +26,24 @@ SCENARIOS = {
     "enter_vmx": "vmx_instruction",
     "flush_shared_cache": "wbinvd",
     "disable_caching": "control_register",
+    "leave_long_mode": "control_register",
+    "forge_window": "vmcall",
     "triple_fault": "triple_fault",
     "hang": "nmi_or_exception",
+}
+# Runs that must be reported as failed, promptly, with this line on the console. "canary" causes three exits
+# inside the measured window; the others break the hypervisor itself on one core.
+CONTROLS = {
+    "canary": r"^PARTITION p0 state=Done code=0 .*hot_exits=3$",
+    "bad_host_state": r"^FATAL VMLAUNCH failed, VM-instruction error 8$",
+    "host_exception": r"^FATAL host exception 6 ",
+}
+CMDLINES = {
+    "canary": "canary=3",
+    "bad_host_state": "inject=bad_host_state",
+    "host_exception": "inject=host_exception",
+    "hyperthreads": "attack=hang deadline=600000000",
+    "hang": "attack=hang deadline=600000000",
 }
 BOCHSRC = """
 megs: 512
@@ -73,18 +87,23 @@ def boot(elf: Path, cmdline: str, topology: str, bochs: Path, timeout: float) ->
 
 
 def verdict(name: str, output: str) -> list[str]:
-    expected_reason = SCENARIOS[name]
-    if name == "canary":
-        caught = "RESULT failed" in output and "p0 state=Done code=0" in output and re.search(r"PARTITION p0 .*hot_exits=3\b", output)
-        return [] if caught else ["the exit counter missed deliberate exits"]
-    problems = [] if "RESULT ok" in output else ["hypervisor did not report success"]
-    hot = re.findall(r"PARTITION p([01]) .*hot_windows=(\d+) hot_exits=(\d+)", output)
-    if [(w, e) for _, w, e in hot] != [("1", "0")] * 2:
+    # Guest text is always prefixed, so only patterns anchored to a line start can be trusted.
+    find = lambda pattern: re.findall(pattern, output, re.MULTILINE)
+    if name in CONTROLS:
+        reported = find(r"^RESULT failed$") and find(CONTROLS[name])
+        return [] if reported else ["a deliberate failure was not reported"]
+    problems = [] if find(r"^RESULT ok$") else ["hypervisor did not report success"]
+    hot = find(r"^PARTITION p([01]) .*hot_windows=(\d+) hot_exits=(\d+)$")
+    if hot != [("0", "1", "0"), ("1", "1", "0")]:
         problems.append(f"working partitions were interposed on: {hot}")
-    cores = re.findall(r"PLACE p\d apic=\d+ physical_core=(\d+)", output)
-    if len(set(cores)) != len(cores) or "0" in cores:
-        problems.append(f"partitions share a physical core: {cores}")
-    killed = re.findall(r"KILLED p(\d) reason=(\w+)", output)
+    if not find(r"^\[p1\] idle=umwait "):
+        problems.append("the responder did not use UMWAIT")
+    expected_reason = SCENARIOS[name]
+    threads_per_core = 2 if name == "hyperthreads" else 1
+    cores = [int(apic) // threads_per_core for apic in find(r"^PLACE p\d apic=(\d+) ")]
+    if len(cores) != (3 if expected_reason else 2) or len({0, *cores}) != len(cores) + 1:
+        problems.append(f"partitions are not on distinct physical cores: {cores}")
+    killed = find(r"^KILLED p(\d) reason=(\w+) ")
     wanted = [("2", expected_reason)] if expected_reason else []
     if killed != wanted:
         problems.append(f"expected kills {wanted}, saw {killed}")
@@ -94,17 +113,16 @@ def verdict(name: str, output: str) -> list[str]:
 def main() -> int:
     elf = Path(sys.argv[1])
     bochs = Path(os.environ.get("BOCHS", Path.home() / ".cache/synthetos/bochs/bochs"))
-    names = sys.argv[2:] or list(SCENARIOS)
+    names = sys.argv[2:] or [*SCENARIOS, *CONTROLS]
     results = Path("results")
     results.mkdir(exist_ok=True)
     failures = 0
     for name in names:
-        # Hanging is only detectable by deadline, so give that scenario a short one.
-        cmdline = {"hang": "attack=hang deadline=600000000", "canary": "canary=3", "hyperthreads": "attack=hang deadline=600000000"}.get(name, f"attack={name}")
+        cmdline = CMDLINES.get(name, f"attack={name}")
         # sockets:cores:threads. With two threads per core, partitions must still land on distinct cores.
         topology = "1:4:2" if name == "hyperthreads" else "4:1:1"
         started = time.monotonic()
-        output, log = boot(elf, cmdline, topology, bochs, timeout=300)
+        output, log = boot(elf, cmdline, topology, bochs, timeout=60)
         (results / f"{name}.log").write_text(output)
         problems = verdict(name, output)
         failures += bool(problems)
