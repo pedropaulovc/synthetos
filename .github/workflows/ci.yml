@@ -1,0 +1,40 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --target x86_64-unknown-none && rustup default stable
+      - run: sudo apt-get update -q && sudo apt-get install -y -q grub-pc-bin grub-common xorriso mtools
+      - id: bochs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/synthetos/bochs
+          key: bochs-${{ hashFiles('scripts/get-bochs.sh') }}
+      - if: steps.bochs.outputs.cache-hit != 'true'
+        run: scripts/get-bochs.sh
+      - run: make image
+      - run: make lint
+      - run: make test
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serial-logs
+          path: results/
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup
+      - run: make prove
