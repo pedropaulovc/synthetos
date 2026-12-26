@@ -88,6 +88,15 @@ pub struct BootInfo {
     pub stream_messages: u64,
     /// CPUID instructions to run inside the measured window. A control: the run must then fail.
     pub canary_exits: u64,
+    pub wait_probe: WaitProbe,
+}
+
+/// Whether the responder first times every way of sleeping. It takes 60 million cycles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u64)]
+pub enum WaitProbe {
+    Skip,
+    Run,
 }
 
 pub const CONSOLE_BYTES: usize = 32 * 1024;

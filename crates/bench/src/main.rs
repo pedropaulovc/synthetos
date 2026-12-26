@@ -7,9 +7,9 @@
 //! way and nothing else. Compare the ring against it, not against zero.
 //!
 //! Usage: synthetos-bench CPU_A CPU_B [round_trips]
-use core::arch::x86_64::{_mm_lfence, _rdtsc};
+//!        synthetos-bench CPU         reports how long UMWAIT and TPAUSE really sleep there
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use synthetos_ring::wait::{probe, supported, tsc};
 use synthetos_ring::{Endpoint, LinkPage, RecvError, SLOT_WORDS, SendError};
 
 const STREAM: u64 = 4_000_000;
@@ -21,14 +21,6 @@ fn pin(cpu: usize) {
         let mut set: libc::cpu_set_t = std::mem::zeroed();
         libc::CPU_SET(cpu, &mut set);
         assert_eq!(libc::sched_setaffinity(0, size_of_val(&set), &set), 0, "cannot pin to cpu {cpu}");
-    }
-}
-
-fn now() -> u64 {
-    // SAFETY: no side effects.
-    unsafe {
-        _mm_lfence();
-        _rdtsc()
     }
 }
 
@@ -78,10 +70,10 @@ fn floor(cpu_a: usize, cpu_b: usize, trips: usize) -> Vec<u64> {
         let measured = s.spawn(|| {
             pin(cpu_a);
             let round_trip = |i| {
-                let start = now();
+                let start = tsc();
                 ping.0.store(i, Ordering::Release);
                 wait_for(&pong, i);
-                now() - start
+                tsc() - start
             };
             (1..=trips as u64).map(round_trip).collect()
         });
@@ -95,14 +87,36 @@ fn report(name: &str, samples: &mut [u64], rate: f64) {
     println!("{name}_rtt_ns min={:.0} p50={:.0} p99={:.0} p99.9={:.0} max={:.0}", q(0.0), q(0.5), q(0.99), q(0.999), q(1.0));
 }
 
+/// CLOCK_MONOTONIC_RAW, because `Instant` follows NTP corrections. Shortly after boot those bent it by 9%.
+fn raw_ns() -> u64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: plain syscall writing to a valid timespec.
+    assert_eq!(unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC_RAW, &mut t) }, 0);
+    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
+}
+
 fn cycles_per_ns() -> f64 {
-    let (wall, start) = (Instant::now(), now());
-    while wall.elapsed().as_millis() < 200 {}
-    (now() - start) as f64 / wall.elapsed().as_nanos() as f64
+    let (wall, start) = (raw_ns(), tsc());
+    loop {
+        let (elapsed, cycles) = (raw_ns() - wall, tsc() - start);
+        if elapsed >= 200_000_000 {
+            return cycles as f64 / elapsed as f64;
+        }
+    }
 }
 
 fn main() {
     let args: Vec<usize> = std::env::args().skip(1).map(|a| a.parse().expect("numeric argument")).collect();
+    if let [cpu] = args[..] {
+        pin(cpu);
+        assert!(supported(), "this CPU has no UMWAIT");
+        let shared = page();
+        // SAFETY: just checked, and `shared` is a live allocation.
+        for p in unsafe { probe((&raw const *shared).cast()) } {
+            println!("PROBE {} shortest={} mean={} limited={}", p.name, p.shortest, p.mean, p.limited);
+        }
+        return;
+    }
     let (cpu_a, cpu_b) = (args[0], args[1]);
     let trips = args.get(2).copied().unwrap_or(2_000_000);
     assert!(trips > 0, "round_trips must be at least 1");
@@ -129,19 +143,19 @@ fn main() {
             let mut ep = Endpoint::new(&a, &b);
             let mut rtt = Vec::with_capacity(trips);
             for i in 0..trips as u64 {
-                let start = now();
+                let start = tsc();
                 send(&mut ep, &[i]);
                 recv(&mut ep);
-                rtt.push(now() - start);
+                rtt.push(tsc() - start);
             }
             let streams = [1, SLOT_WORDS].map(|words| {
                 let payload = vec![7; words];
-                let start = now();
+                let start = tsc();
                 for _ in 0..STREAM {
                     send(&mut ep, &payload);
                 }
                 recv(&mut ep);
-                (words * 8, (now() - start) as f64 / rate / STREAM as f64)
+                (words * 8, (tsc() - start) as f64 / rate / STREAM as f64)
             });
             (rtt, streams)
         })

@@ -1,0 +1,43 @@
+AGENT 19:49:26 building 3004a84
+ip-172-31-0-67 login: AGENT 19:49:29 measuring 3004a84 under Linux
+AGENT | Model name:                              Intel(R) Xeon(R) Platinum 8488C
+AGENT | BIOS Model name:                         Intel(R) Xeon(R) Platinum 8488C  CPU @ 2.4GHz
+AGENT | Socket(s):                               1
+AGENT | Stepping:                                8
+AGENT | NUMA node(s):                            1
+FACT SPCR 5350435250000000028f494e54454c20494e54454c20494400000000494e544c1300000112000000000800010000f0a100000000030b0b00000007000100020050820f1d090000010000000000000000
+FACT MSR 0x199 = 0x2600
+FACT MSR 0x1AD = 0x2020212123242526
+FACT MSR 0x1A0 = 0x850089
+FACT MSR 0x770 = 0x1
+FACT MSR 0x771 = 0x5081826
+FACT MSR 0x774 = 0x2626
+FACT MSR 0x620 = 0x819
+FACT frequency driver intel_pstate performance
+AGENT | PROBE tpause_c02 shortest=24258 mean=49966 limited=0
+AGENT | PROBE tpause_c01 shortest=33196 mean=49892 limited=0
+AGENT | PROBE umwait_private_c02 shortest=132 mean=139 limited=0
+AGENT | PROBE umwait_private_c01 shortest=132 mean=139 limited=0
+AGENT | PROBE umwait_shared_c02 shortest=132 mean=139 limited=0
+AGENT | PROBE umwait_shared_c01 shortest=130 mean=139 limited=0
+AGENT | tsc_ghz=2.400 cpus=1,2 round_trips=1000000
+AGENT | floor_rtt_ns min=180 p50=204 p99=313 p99.9=321 max=44742
+AGENT | ring_rtt_ns min=325 p50=662 p99=893 p99.9=1033 max=52383
+AGENT | stream bytes=8 ns_per_message=88.6 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=73.7 gbytes_per_s=13.9
+AGENT | tsc_ghz=2.400 cpus=1,12 round_trips=1000000
+AGENT | floor_rtt_ns min=265 p50=294 p99=305 p99.9=311 max=11820
+AGENT | ring_rtt_ns min=363 p50=620 p99=814 p99.9=1004 max=16820
+AGENT | stream bytes=8 ns_per_message=92.6 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=72.4 gbytes_per_s=14.1
+AGENT | tsc_ghz=2.400 cpus=1,24 round_trips=1000000
+AGENT | floor_rtt_ns min=205 p50=278 p99=288 p99.9=298 max=22603
+AGENT | ring_rtt_ns min=353 p50=695 p99=993 p99.9=1142 max=144718
+AGENT | stream bytes=8 ns_per_message=77.6 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=68.1 gbytes_per_s=15.0
+AGENT | tsc_ghz=2.400 cpus=1,40 round_trips=1000000
+AGENT | floor_rtt_ns min=186 p50=298 p99=313 p99.9=318 max=16364
+AGENT | ring_rtt_ns min=366 p50=560 p99=808 p99.9=928 max=55668
+AGENT | stream bytes=8 ns_per_message=85.1 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=67.7 gbytes_per_s=15.1
+AGENT 19:49:36

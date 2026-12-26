@@ -1,5 +1,6 @@
 //! Waiting for a peer without leaving the partition: spin briefly, then UMWAIT on its doorbell.
 use core::arch::asm;
+use synthetos_ring::wait::{Depth, monitor, sleep_until_store, tsc};
 use synthetos_ring::{Endpoint, Payload, RecvError};
 
 const SPINS: u32 = 2_000;
@@ -12,22 +13,15 @@ pub enum Idle {
     UserWait,
 }
 
+/// Why naps ended. On hardware a nap can end for reasons of the CPU's own, so a wakeup counts as the peer's
+/// only if there is a message to show for it.
 #[derive(Default)]
 pub struct WaitStats {
     pub naps: u64,
-    pub woken_by_store: u64,
-}
-
-pub fn tsc() -> u64 {
-    // SAFETY: LFENCE orders RDTSC after earlier loads; neither has side effects.
-    unsafe {
-        asm!("lfence", options(nostack, preserves_flags));
-        core::arch::x86_64::_rdtsc()
-    }
-}
-
-pub fn has_user_wait() -> bool {
-    core::arch::x86_64::__cpuid_count(7, 0).ecx & (1 << 5) != 0
+    pub by_store: u64,
+    pub spurious: u64,
+    pub expired: u64,
+    pub slept_cycles: u64,
 }
 
 /// Receives one message, waiting as long as it takes.
@@ -39,27 +33,48 @@ pub fn recv<R>(link: &mut Endpoint, idle: Idle, stats: &mut WaitStats, mut consu
                 other => return other,
             }
         }
-        if idle == Idle::UserWait {
-            // SAFETY: the doorbell is mapped, write-back memory.
-            unsafe { asm!("umonitor {}", in(reg) link.doorbell(), options(nostack)) };
+        if idle == Idle::Spin {
+            continue;
+        }
+        loop {
+            // SAFETY: `Idle::UserWait` is chosen only where the CPU supports it, and the doorbell is mapped.
+            unsafe { monitor(link.doorbell()) };
             // Re-check after arming: a store that landed before UMONITOR would not wake us.
             match link.try_recv(&mut consume) {
                 Err(RecvError::Empty) => {}
                 other => return other,
             }
+            let asleep = tsc();
+            // SAFETY: as above.
+            let limited = unsafe { sleep_until_store(asleep + NAP_CYCLES, Depth::Deep) };
+            let slept = tsc() - asleep;
+            let received = link.try_recv(&mut consume);
+            let arrived = !matches!(received, Err(RecvError::Empty));
             stats.naps += 1;
-            stats.woken_by_store += u64::from(!nap(tsc() + NAP_CYCLES));
+            stats.slept_cycles += slept;
+            // A nap that ran out of time missed its wakeup, even if the message is there by now.
+            let ending = match (limited || slept >= NAP_CYCLES, arrived) {
+                (true, _) => &mut stats.expired,
+                (false, true) => &mut stats.by_store,
+                (false, false) => &mut stats.spurious,
+            };
+            *ending += 1;
+            if arrived {
+                return received;
+            }
         }
     }
 }
 
-/// Sleeps in C0.2 until the monitored line changes or `deadline`. Returns true on timeout.
-fn nap(deadline: u64) -> bool {
-    let timed_out: u8;
-    // SAFETY: UMWAIT only pauses this core. Its carry flag reports only the IA32_UMWAIT_CONTROL cap,
-    // which the hypervisor disables, so expiry is judged from the clock instead.
-    unsafe {
-        asm!("umwait ecx", "setc {}", out(reg_byte) timed_out, in("ecx") 0, in("eax") deadline as u32, in("edx") (deadline >> 32) as u32, options(nostack));
+/// APERF and MPERF: cycles at the real and at the nominal clock. Zero if the CPU has no such counters.
+pub fn clocks() -> [u64; 2] {
+    if core::arch::x86_64::__cpuid(0).eax < 6 || core::arch::x86_64::__cpuid(6).ecx & 1 == 0 {
+        return [0; 2];
     }
-    timed_out != 0 || tsc() >= deadline
+    [0xE8, 0xE7].map(|msr| {
+        let (lo, hi): (u32, u32);
+        // SAFETY: CPUID reports the counters, and the hypervisor lets partitions read them.
+        unsafe { asm!("rdmsr", in("ecx") msr, out("eax") lo, out("edx") hi, options(nomem, nostack)) };
+        u64::from(hi) << 32 | u64::from(lo)
+    })
 }

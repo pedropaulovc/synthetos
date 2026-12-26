@@ -197,6 +197,12 @@ impl EptTables {
         Self { tables: [const { Table([0; ENTRIES]) }; TABLES], used: 1 }
     }
 
+    /// Forgets every mapping, so the tables can be rebuilt in place for another plan.
+    pub fn clear(&mut self) {
+        self.tables.iter_mut().for_each(|table| table.0.fill(0));
+        self.used = 1;
+    }
+
     /// Write-back paging structures, 4-level walk.
     pub fn eptp(&self) -> u64 {
         self.address(0) | 6 | (3 << 3)
@@ -393,6 +399,17 @@ mod tests {
         let plan = two_linked();
         let (a, b) = (tables(&plan, 0), tables(&plan, 1));
         assert_eq!(audit(&plan, &[&a, &b]), Ok(AuditReport { leaves: 36 }));
+    }
+
+    #[test]
+    fn cleared_tables_hold_nothing_of_the_previous_plan() {
+        let first = two_linked();
+        let mut a = tables(&first, 0);
+        let mut second = Plan::new(HV);
+        second.add_partition(Extent { base: 512 * MB, bytes: 4 * MB }, &RAM).unwrap();
+        a.clear();
+        a.build(&second, 0).unwrap();
+        assert_eq!(audit(&second, &[&a]), Ok(AuditReport { leaves: 2 }));
     }
 
     #[test]

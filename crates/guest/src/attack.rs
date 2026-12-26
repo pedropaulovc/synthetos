@@ -101,7 +101,7 @@ pub fn run(info: &BootInfo) -> ! {
                 hypercall(HYPERCALL_HOT_BEGIN, 0);
                 hypercall(HYPERCALL_HOT_END, 0);
                 hypercall(HYPERCALL_HOT_BEGIN, 0);
-                crate::wait::has_user_wait();
+                crate::has_user_wait();
                 hypercall(HYPERCALL_DONE, 0);
             }
             Attack::TripleFault => asm!("ud2"),

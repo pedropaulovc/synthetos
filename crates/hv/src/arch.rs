@@ -64,6 +64,22 @@ control_register!(cr0, set_cr0, "cr0");
 control_register!(cr3, set_cr3, "cr3");
 control_register!(cr4, set_cr4, "cr4");
 
+/// Turns off caching for the 2 MiB page holding `address`.
+///
+/// # Safety
+/// Only before the other cores start, since they share these tables, and only for device registers below 4 GiB.
+pub unsafe fn map_uncached(address: u64) {
+    const CACHE_DISABLE_WRITE_THROUGH: u64 = 0x18;
+    unsafe extern "C" {
+        static mut boot_pds: [u64; 2048];
+    }
+    unsafe {
+        let entry = (&raw mut boot_pds).cast::<u64>().add((address >> 21) as usize);
+        entry.write_volatile(entry.read_volatile() | CACHE_DISABLE_WRITE_THROUGH);
+        asm!("invlpg [{}]", in(reg) address, options(nostack));
+    }
+}
+
 pub fn halt_forever() -> ! {
     loop {
         // SAFETY: parks the core; NMIs return here.

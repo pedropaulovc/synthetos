@@ -133,6 +133,7 @@ ap_boot_core:  .quad 0
 .global boot_pml4
 boot_pml4: .skip 4096
 boot_pdpt: .skip 4096
+.global boot_pds
 boot_pds:  .skip 16384
 boot_stack: .skip 65536
 boot_stack_top:
@@ -212,3 +213,11 @@ vm_exit_stub:
 vm_launch:
     vmlaunch
     jmp vm_launch_failed
+
+# await_next_partition(core, stack)
+.global await_next_partition
+await_next_partition:
+    movq %rsi, %rsp
+    xorl %ebp, %ebp
+    call partition_loop
+    ud2

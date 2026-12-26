@@ -1,5 +1,5 @@
 //! Per-core state: descriptor tables, stacks, startup IPIs and x2APIC.
-use crate::arch::{self, rdmsr, wrmsr};
+use crate::arch::{self, cpuid, rdmsr, wrmsr};
 use crate::firmware::MAX_CORES;
 use core::arch::asm;
 use core::cell::UnsafeCell;
@@ -181,6 +181,118 @@ pub fn start(core: usize, apic_id: u32) -> Result<(), &'static str> {
 
 pub fn report_online(core: usize) {
     ONLINE[core].store(true, Ordering::Release);
+}
+
+const UNCORE_LIMIT: u32 = 0x620;
+const UNCORE_CURRENT: u32 = 0x621;
+
+/// Mesh clock now, and its allowed range, in units of 100 MHz.
+#[derive(Debug)]
+#[allow(dead_code)] // read through Debug
+pub struct Uncore {
+    now: u64,
+    min: u64,
+    max: u64,
+}
+
+/// These registers exist on Sapphire Rapids and Emerald Rapids servers, but not in an emulator that copies the CPU
+/// model, so they are read only when the command line asks.
+pub fn uncore() -> Uncore {
+    let limit = rdmsr(UNCORE_LIMIT);
+    Uncore { now: rdmsr(UNCORE_CURRENT) & 0x7f, min: limit >> 8 & 0x7f, max: limit & 0x7f }
+}
+
+/// Holds the mesh at its maximum clock until reset.
+pub fn pin_uncore() {
+    let limit = rdmsr(UNCORE_LIMIT);
+    let max = limit & 0x7f;
+    // SAFETY: the minimum may be anything up to the maximum. Everything else stays as the firmware set it.
+    unsafe { wrmsr(UNCORE_LIMIT, limit & !0x7f00 | max << 8) };
+}
+
+const MCU_OPT_CTRL: u32 = 0x123;
+const IGNORE_UMONITOR: u64 = 1 << 6;
+
+static UMONITOR_ALLOWED: AtomicBool = AtomicBool::new(false);
+static TURBO_ALLOWED: AtomicBool = AtomicBool::new(false);
+
+/// What this CPU does with UMONITOR.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Umonitor {
+    /// The CPU has no switch for it, so it does what the manual says.
+    Works,
+    /// The switch exists and is set to watch.
+    SwitchedOn,
+    /// It arms nothing, so UMWAIT returns at once. Microcode for Sapphire Rapids and later servers sets this by
+    /// default, because arming too many addresses slows every core (Intel document 826393).
+    Ignored,
+}
+
+pub fn umonitor() -> Umonitor {
+    const ARCH_CAPABILITIES: u32 = 0x10A;
+    let has_capabilities = cpuid(0, 0)[0] >= 7 && cpuid(7, 0)[3] & (1 << 29) != 0;
+    if !has_capabilities || rdmsr(ARCH_CAPABILITIES) & (1 << 29) == 0 {
+        return Umonitor::Works;
+    }
+    if rdmsr(MCU_OPT_CTRL) & IGNORE_UMONITOR == 0 { Umonitor::SwitchedOn } else { Umonitor::Ignored }
+}
+
+/// Lets partitions launched from now on arm the address monitor even where microcode turned it off.
+pub fn allow_umonitor() {
+    UMONITOR_ALLOWED.store(true, Ordering::Release);
+}
+
+/// Lets partitions launched from now on run above the nominal clock.
+pub fn allow_turbo() {
+    TURBO_ALLOWED.store(true, Ordering::Release);
+}
+
+/// Asks for the highest clock on this core. Nobody else will: Linux's frequency driver is gone, and firmware leaves
+/// the core at its nominal clock.
+/// Emulators that copy a CPU model claim these registers but do not have them, so this runs only when asked for.
+fn request_turbo() {
+    const PERF_CTL: u32 = 0x199;
+    const TURBO_RATIO_LIMIT: u32 = 0x1AD;
+    const PM_ENABLE: u32 = 0x770;
+    const HWP_CAPABILITIES: u32 = 0x771;
+    const HWP_REQUEST: u32 = 0x774;
+    let power = if cpuid(0, 0)[0] >= 6 { cpuid(6, 0)[0] } else { 0 };
+    let (has_turbo, has_hwp) = (power & (1 << 1) != 0, power & (1 << 7) != 0);
+    if has_hwp && rdmsr(PM_ENABLE) & 1 != 0 {
+        let highest = rdmsr(HWP_CAPABILITIES) & 0xff;
+        // SAFETY: minimum and maximum both at the CPU's own highest level; the CPU still enforces its limits.
+        unsafe { wrmsr(HWP_REQUEST, highest << 8 | highest) };
+        return;
+    }
+    if has_turbo && cpuid(1, 0)[2] & (1 << 7) != 0 {
+        // SAFETY: a ratio the CPU itself lists; it still enforces its power and thermal limits.
+        unsafe { wrmsr(PERF_CTL, (rdmsr(TURBO_RATIO_LIMIT) & 0xff) << 8) };
+    }
+}
+
+/// Each partition core calls this before a launch; both settings are per thread.
+pub fn tune() {
+    if TURBO_ALLOWED.load(Ordering::Acquire) {
+        request_turbo();
+    }
+    if UMONITOR_ALLOWED.load(Ordering::Acquire) && umonitor() == Umonitor::Ignored {
+        // SAFETY: the switch exists, and clearing it restores UMONITOR's documented behaviour.
+        unsafe { wrmsr(MCU_OPT_CTRL, rdmsr(MCU_OPT_CTRL) & !IGNORE_UMONITOR) };
+    }
+}
+
+/// Interrupts waiting in this core's local APIC. Partitions run with interrupts masked, so one would stay pending
+/// for good, and a pending interrupt ends UMWAIT at once.
+pub fn pending_interrupts() -> u32 {
+    const X2APIC_IRR: u32 = 0x820;
+    (0..8).map(|i| (rdmsr(X2APIC_IRR + i) as u32).count_ones()).sum()
+}
+
+/// The last resort for restarting a machine: an exception with no handler to take it.
+pub fn triple_fault() -> ! {
+    let nothing = TableRegister { limit: 0, base: 0 };
+    // SAFETY: resetting the machine is the point.
+    unsafe { asm!("lidt [{}]", "ud2", in(reg) &raw const nothing, options(noreturn)) }
 }
 
 /// Masks the legacy PICs so that nothing can interrupt any core.
