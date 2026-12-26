@@ -20,7 +20,7 @@ After=network-online.target
 
 [Service]
 # From the checkout, so that a new commit brings its own agent at the next boot.
-ExecStart=/opt/synthetos/scripts/metal-agent.sh BRANCH $hours
+ExecStart=/bin/bash /opt/synthetos/scripts/metal-agent.sh BRANCH $hours
 Restart=on-failure
 RestartSec=10
 

@@ -1,7 +1,7 @@
-# First bare-metal run
+# Running on bare metal
 
-Nothing here has been tried yet. Bochs checks architectural behaviour, not timing, and it accepts some
-VMCS states that real CPUs reject.
+Works on an AWS `c7i.metal-24xl` (Xeon Platinum 8488C, Sapphire Rapids), first on 2026-12-26. Logs are in
+[data/](data); what they mean is in [design-notes.md](design-notes.md), from note 16. No other machine has been tried.
 
 ## Machine
 
@@ -10,7 +10,8 @@ Requirements:
 - Intel with VT-x. WAITPKG (Sapphire Rapids, or 12th-generation Core) is needed to exercise UMWAIT; without it
   partitions spin.
 - Four physical cores: one for housekeeping and three partitions. Three are enough without the attack scenarios.
-- A serial port at COM1. There is no other output yet.
+- A 16550-compatible serial port, at the address the firmware's SPCR table gives or at COM1. There is no other
+  output yet.
 - Legacy BIOS. Under UEFI the image starts and reads the core list in QEMU, which lacks the x2APIC needed to go
   further, so the rest is untested there.
 
@@ -30,7 +31,21 @@ sudo scripts/boot-once.sh target/x86_64-unknown-none/release/synthetos-hv "suite
 sudo reboot
 ```
 
-The host boots SynthetOS once, runs every scenario, prints its report on COM1 and resets into Linux.
+The host boots SynthetOS once, runs every scenario, prints its report on the serial console and resets into Linux.
+The report itself takes seconds, but on the AWS server each round trip takes about 15 minutes, nearly all of it
+firmware start-up. Put as much as possible into one boot.
+
+| Option | Effect |
+|---|---|
+| `suite=all` | Every scenario in one boot |
+| `suite=drift` | The same measurement over and over, six rounds per phase |
+| `attack=NAME` | One scenario |
+| `round_trips=N`, `stream=N`, `deadline=CYCLES` | Size of the measured run |
+| `umonitor=on` | Let partitions sleep until a message arrives (design note 2) |
+| `uncore=pin`, `uncore=show` | Fix, or just print, the mesh clock (note 17). Sapphire and Emerald Rapids servers only |
+| `turbo=on` | Run partition cores above the nominal clock (note 18) |
+
+`suite=drift` starts with none of the last three and switches on those named one phase at a time.
 
 Unattended, on a cloud host: launch it with `scripts/metal-user-data.sh`. It accepts no inbound connections.
 `scripts/metal-agent.sh` follows a branch, runs each new commit and prints to the console, which AWS returns through

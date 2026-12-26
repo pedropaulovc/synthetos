@@ -33,7 +33,7 @@ fi
 (
   while [ "$(date +%s)" -lt "$(cat "$state/deadline")" ]; do sleep 20; done
   say "deadline reached, powering off"
-  poweroff 2>&1 | show
+  poweroff 2>&1 | show &
   sleep 120
   say "still here two minutes later, forcing it"
   poweroff -f
@@ -74,7 +74,7 @@ leave_for() {
   say "leaving for run $run: $cmdline"
   echo "$(date +%s) $run" > "$state/running"
   sync
-  systemctl reboot 2>&1 | show
+  systemctl reboot 2>&1 | show &
   sleep 120
   say "still here two minutes after asking for a restart, forcing it"
   reboot -f

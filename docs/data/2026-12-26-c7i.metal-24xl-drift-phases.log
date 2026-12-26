@@ -1,0 +1,361 @@
+AGENT 19:51:55 building bd341bf
+AGENT 19:51:56 measuring bd341bf under Linux
+AGENT | Model name:                              Intel(R) Xeon(R) Platinum 8488C
+AGENT | BIOS Model name:                         Intel(R) Xeon(R) Platinum 8488C  CPU @ 2.4GHz
+AGENT | Socket(s):                               1
+AGENT | Stepping:                                8
+AGENT | NUMA node(s):                            1
+AGENT | PROBE tpause_c02 shortest=9016 mean=49843 limited=0
+AGENT | PROBE tpause_c01 shortest=43484 mean=49948 limited=0
+AGENT | PROBE umwait_private_c02 shortest=132 mean=139 limited=0
+AGENT | PROBE umwait_private_c01 shortest=132 mean=139 limited=0
+AGENT | PROBE umwait_shared_c02 shortest=132 mean=139 limited=0
+AGENT | PROBE umwait_shared_c01 shortest=134 mean=139 limited=0
+AGENT | tsc_ghz=2.400 cpus=1,2 round_trips=1000000
+AGENT | floor_rtt_ns min=174 p50=271 p99=294 p99.9=298 max=35611
+AGENT | ring_rtt_ns min=360 p50=688 p99=938 p99.9=1124 max=148760
+AGENT | stream bytes=8 ns_per_message=98.7 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=74.0 gbytes_per_s=13.8
+AGENT | tsc_ghz=2.400 cpus=1,12 round_trips=1000000
+AGENT | floor_rtt_ns min=179 p50=223 p99=304 p99.9=312 max=38852
+AGENT | ring_rtt_ns min=359 p50=624 p99=909 p99.9=1148 max=150016
+AGENT | stream bytes=8 ns_per_message=96.8 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=72.8 gbytes_per_s=14.1
+AGENT | tsc_ghz=2.400 cpus=1,24 round_trips=1000000
+AGENT | floor_rtt_ns min=210 p50=302 p99=318 p99.9=325 max=22878
+AGENT | ring_rtt_ns min=395 p50=629 p99=900 p99.9=1058 max=19476
+AGENT | stream bytes=8 ns_per_message=86.2 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=68.9 gbytes_per_s=14.9
+AGENT | tsc_ghz=2.400 cpus=1,40 round_trips=1000000
+AGENT | floor_rtt_ns min=190 p50=204 p99=323 p99.9=328 max=12695
+AGENT | ring_rtt_ns min=368 p50=548 p99=845 p99.9=957 max=44450
+AGENT | stream bytes=8 ns_per_message=90.1 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=67.8 gbytes_per_s=15.1
+AGENT 19:52:04 leaving for run bd341bf.1: suite=drift umonitor=on uncore=pin turbo=on
+[  173.293516] reboot: Restarting system
+
+
+     Copyright 2020 - 2026, Amazon.com, Inc.
+
+
+SynthetOS hypervisor, console Some(Memory(2716860416))
+BOOT cores=96 cmdline="suite=drift umonitor=on uncore=pin turbo=on"
+CPU family=6 model=0x8f stepping=8 tsc_hz=2400000000 user_wait=true umonitor=Ignored
+PLACE p0 apic=2 physical_core=1
+PLACE p1 apic=4 physical_core=2
+DRIFT round=0 uncore=Some(Uncore { now: 22, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] PROBE tpause_c02 shortest=50384 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50068 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=200 mean=207 limited=0
+[p1] PROBE umwait_private_c01 shortest=200 mean=207 limited=0
+[p1] PROBE umwait_shared_c02 shortest=200 mean=207 limited=0
+[p1] PROBE umwait_shared_c01 shortest=200 mean=207 limited=0
+[p1] idle=umwait naps=113851 by_store=108 spurious=113743 expired=0 slept_cycles=23898118
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1224 p50=1856 p99=2496 p999=2752 max=3116
+[p0] stream messages=20000 bytes=10319488 cycles=13842026 full_ring_stalls=75232
+[p0] wake_cycles n=200 min=1384 p50=1696 p99=2496 max=2694
+[p0] PASS initiator
+DRIFT round=0 after uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=1 uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=114990 by_store=116 spurious=114874 expired=0 slept_cycles=23970618
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=100
+[p0] rtt_cycles n=10000 min=1104 p50=1696 p99=2240 p999=2432 max=2836
+[p0] stream messages=20000 bytes=10319488 cycles=13705266 full_ring_stalls=75555
+[p0] wake_cycles n=200 min=1348 p50=1600 p99=2016 max=2338
+[p0] PASS initiator
+DRIFT round=1 after uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=2 uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=114671 by_store=85 spurious=114586 expired=0 slept_cycles=23916192
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=924 p50=1696 p99=2240 p999=2496 max=2874
+[p0] stream messages=20000 bytes=10319488 cycles=13739580 full_ring_stalls=75956
+[p0] wake_cycles n=200 min=1312 p50=1568 p99=2048 max=2214
+[p0] PASS initiator
+DRIFT round=2 after uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=3 uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=114628 by_store=83 spurious=114545 expired=0 slept_cycles=23914462
+[p0] core_clock percent_of_tsc=100
+[p0] rtt_cycles n=10000 min=1128 p50=1696 p99=2240 p999=2432 max=2660
+[p0] stream messages=20000 bytes=10319488 cycles=13729372 full_ring_stalls=75857
+[p0] wake_cycles n=200 min=1348 p50=1600 p99=1984 max=2248
+[p0] PASS initiator
+[p1] PASS responder
+DRIFT round=3 after uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=4 uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=114471 by_store=109 spurious=114362 expired=0 slept_cycles=23866472
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=100
+[p0] rtt_cycles n=10000 min=998 p50=1696 p99=2240 p999=2496 max=2750
+[p0] stream messages=20000 bytes=10319488 cycles=13746428 full_ring_stalls=75930
+[p0] wake_cycles n=200 min=1358 p50=1600 p99=1952 max=2242
+[p0] PASS initiator
+DRIFT round=4 after uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=5 uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=114761 by_store=83 spurious=114678 expired=0 slept_cycles=23924938
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1060 p50=1696 p99=2240 p999=2496 max=2848
+[p0] stream messages=20000 bytes=10319488 cycles=13757570 full_ring_stalls=75399
+[p0] wake_cycles n=200 min=1304 p50=1568 p99=2048 max=2218
+[p0] PASS initiator
+DRIFT round=5 after uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT now with umonitor=on
+DRIFT round=6 uncore=Some(Uncore { now: 25, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] PROBE tpause_c02 shortest=50406 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50068 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=50464 mean=50554 limited=0
+[p1] PROBE umwait_private_c01 shortest=50132 mean=50169 limited=0
+[p1] PROBE umwait_shared_c02 shortest=50476 mean=50497 limited=0
+[p1] PROBE umwait_shared_c01 shortest=50160 mean=50168 limited=0
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57469524
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1142 p50=1632 p99=2048 p999=2432 max=2658
+[p0] stream messages=20000 bytes=10319488 cycles=13769764 full_ring_stalls=75835
+[p0] wake_cycles n=200 min=1380 p50=1600 p99=1888 max=2822
+[p0] PASS initiator
+[p1] PASS responder
+DRIFT round=6 after uncore=Some(Uncore { now: 23, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=7 uncore=Some(Uncore { now: 23, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57470450
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1192 p50=1728 p99=2112 p999=2432 max=2940
+[p0] stream messages=20000 bytes=10319488 cycles=13805490 full_ring_stalls=75344
+[p0] wake_cycles n=200 min=1408 p50=1664 p99=1920 max=2088
+[p0] PASS initiator
+DRIFT round=7 after uncore=Some(Uncore { now: 22, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=8 uncore=Some(Uncore { now: 22, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57474856
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1264 p50=1728 p99=2240 p999=2624 max=2828
+[p0] stream messages=20000 bytes=10319488 cycles=13875826 full_ring_stalls=75235
+[p0] wake_cycles n=200 min=1422 p50=1696 p99=1952 max=2054
+[p0] PASS initiator
+DRIFT round=8 after uncore=Some(Uncore { now: 22, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=9 uncore=Some(Uncore { now: 21, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57478380
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=100
+[p0] rtt_cycles n=10000 min=1214 p50=1824 p99=2304 p999=2688 max=3348
+[p0] stream messages=20000 bytes=10319488 cycles=13711268 full_ring_stalls=73793
+[p0] wake_cycles n=200 min=1458 p50=1728 p99=1984 max=2032
+[p0] PASS initiator
+DRIFT round=9 after uncore=Some(Uncore { now: 20, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=10 uncore=Some(Uncore { now: 20, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57474580
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=100
+[p0] rtt_cycles n=10000 min=1226 p50=1920 p99=2368 p999=2560 max=2950
+[p0] stream messages=20000 bytes=10319488 cycles=13811618 full_ring_stalls=74129
+[p0] wake_cycles n=200 min=1484 p50=1760 p99=1984 max=2098
+[p0] PASS initiator
+DRIFT round=10 after uncore=Some(Uncore { now: 20, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=11 uncore=Some(Uncore { now: 20, min: 8, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57476434
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=100
+[p0] rtt_cycles n=10000 min=1392 p50=1952 p99=2496 p999=2752 max=3120
+[p0] stream messages=20000 bytes=10319488 cycles=13933938 full_ring_stalls=74244
+[p0] wake_cycles n=200 min=1502 p50=1824 p99=2048 max=2146
+[p0] PASS initiator
+DRIFT round=11 after uncore=Some(Uncore { now: 18, min: 8, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT now with uncore=pin
+DRIFT round=12 uncore=Some(Uncore { now: 18, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] PROBE tpause_c02 shortest=50442 mean=50453 limited=0
+[p1] PROBE tpause_c01 shortest=50068 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=50534 mean=50551 limited=0
+[p1] PROBE umwait_private_c01 shortest=50130 mean=50174 limited=0
+[p1] PROBE umwait_shared_c02 shortest=50486 mean=50496 limited=0
+[p1] PROBE umwait_shared_c01 shortest=50162 mean=50177 limited=0
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57468408
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=100
+[p0] rtt_cycles n=10000 min=960 p50=1568 p99=2048 p999=2496 max=2994
+[p0] stream messages=20000 bytes=10319488 cycles=13678974 full_ring_stalls=75133
+[p0] wake_cycles n=200 min=1356 p50=1600 p99=1824 max=1978
+[p0] PASS initiator
+DRIFT round=12 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=13 uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57466746
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=100
+[p0] rtt_cycles n=10000 min=1094 p50=1568 p99=2048 p999=2496 max=2772
+[p0] stream messages=20000 bytes=10319488 cycles=13724504 full_ring_stalls=75265
+[p0] wake_cycles n=200 min=1376 p50=1600 p99=1792 max=1998
+[p0] PASS initiator
+DRIFT round=13 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=14 uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57467230
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=100
+[p0] rtt_cycles n=10000 min=962 p50=1568 p99=2048 p999=2496 max=2734
+[p0] stream messages=20000 bytes=10319488 cycles=13733556 full_ring_stalls=75466
+[p0] wake_cycles n=200 min=1374 p50=1600 p99=1856 max=2298
+[p0] PASS initiator
+DRIFT round=14 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=15 uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57465394
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1078 p50=1568 p99=2048 p999=2496 max=2740
+[p0] stream messages=20000 bytes=10319488 cycles=13746812 full_ring_stalls=76211
+[p0] wake_cycles n=200 min=1382 p50=1600 p99=1760 max=1802
+[p0] PASS initiator
+DRIFT round=15 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=16 uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57459974
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=100
+[p0] rtt_cycles n=10000 min=1118 p50=1568 p99=2048 p999=2496 max=2750
+[p0] stream messages=20000 bytes=10319488 cycles=13721082 full_ring_stalls=75360
+[p0] wake_cycles n=200 min=1356 p50=1568 p99=1792 max=1850
+[p0] PASS initiator
+DRIFT round=16 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=17 uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=57460460
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1082 p50=1568 p99=2048 p999=2432 max=2590
+[p0] stream messages=20000 bytes=10319488 cycles=13686340 full_ring_stalls=75332
+[p0] wake_cycles n=200 min=1382 p50=1568 p99=1792 max=1872
+[p0] PASS initiator
+DRIFT round=17 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT now with turbo=on
+DRIFT round=18 uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] PROBE tpause_c02 shortest=50268 mean=50297 limited=0
+[p1] PROBE tpause_c01 shortest=50080 mean=50081 limited=0
+[p1] PROBE umwait_private_c02 shortest=50336 mean=50377 limited=0
+[p1] PROBE umwait_private_c01 shortest=50104 mean=50115 limited=0
+[p1] PROBE umwait_shared_c02 shortest=50362 mean=50377 limited=0
+[p1] PROBE umwait_shared_c01 shortest=50088 mean=50151 limited=0
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=63120826
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=133
+[p0] rtt_cycles n=10000 min=1006 p50=1504 p99=1920 p999=2048 max=2798
+[p0] stream messages=20000 bytes=10319488 cycles=11466272 full_ring_stalls=96864
+[p0] wake_cycles n=200 min=1190 p50=1408 p99=1632 max=2114
+[p0] PASS initiator
+DRIFT round=18 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=19 uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=63125264
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=133
+[p0] rtt_cycles n=10000 min=1094 p50=1504 p99=1888 p999=2048 max=2442
+[p0] stream messages=20000 bytes=10319488 cycles=11503830 full_ring_stalls=96998
+[p0] wake_cycles n=200 min=1184 p50=1440 p99=1664 max=1818
+[p0] PASS initiator
+DRIFT round=19 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=20 uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=63123972
+[p0] core_clock percent_of_tsc=133
+[p0] rtt_cycles n=10000 min=890 p50=1504 p99=1888 p999=2048 max=2410
+[p0] stream messages=20000 bytes=10319488 cycles=11478288 full_ring_stalls=96784
+[p0] wake_cycles n=200 min=1190 p50=1440 p99=1664 max=1832
+[p0] PASS initiator
+[p1] PASS responder
+DRIFT round=20 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=21 uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=63117230
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=133
+[p0] rtt_cycles n=10000 min=1082 p50=1504 p99=1888 p999=2048 max=2530
+[p0] stream messages=20000 bytes=10319488 cycles=11482894 full_ring_stalls=96360
+[p0] wake_cycles n=200 min=1182 p50=1408 p99=1664 max=1802
+[p0] PASS initiator
+DRIFT round=21 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=22 uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=63123500
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=133
+[p0] rtt_cycles n=10000 min=1040 p50=1504 p99=1920 p999=2048 max=2326
+[p0] stream messages=20000 bytes=10319488 cycles=11512236 full_ring_stalls=97196
+[p0] wake_cycles n=200 min=1188 p50=1440 p99=1632 max=1812
+[p0] PASS initiator
+DRIFT round=22 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+DRIFT round=23 uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] idle=umwait naps=200 by_store=200 spurious=0 expired=0 slept_cycles=63115818
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=133
+[p0] rtt_cycles n=10000 min=978 p50=1504 p99=1920 p999=2176 max=2382
+[p0] stream messages=20000 bytes=10319488 cycles=11488334 full_ring_stalls=97298
+[p0] wake_cycles n=200 min=1186 p50=1408 p99=1632 max=1676
+[p0] PASS initiator
+DRIFT round=23 after uncore=Some(Uncore { now: 25, min: 25, max: 25 })
+PARTITION p0 state=Done code=0 exits=9 cpuid_exits=6 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=5 cpuid_exits=2 pending=0 hot_windows=1 hot_exits=0
+RESULT ok

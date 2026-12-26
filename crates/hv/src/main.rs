@@ -170,6 +170,9 @@ fn supervise(fw: &Firmware) -> Result<(), &'static str> {
     if fw.option("umonitor") == Some("on") && !drift {
         cpu::allow_umonitor();
     }
+    if fw.option("uncore") == Some("pin") && !drift {
+        cpu::pin_uncore();
+    }
     if fw.option("turbo") == Some("on") && !drift {
         cpu::allow_turbo();
     }
@@ -202,7 +205,7 @@ fn run_suite(fw: &Firmware) -> Result<(), &'static str> {
         if attack == Attack::Hang { Scenario { deadline: 1_000_000_000, ..usual } } else { usual }
     });
     let (mut passed, mut total) = (0, 0);
-    let show_uncore = fw.option("uncore") == Some("show");
+    let show_uncore = fw.option("uncore").is_some();
     for scenario in [clean.measured(fw), canary].into_iter().chain(attacks) {
         if show_uncore {
             println!("MESH before {}: {:?}", scenario.name, cpu::uncore());
