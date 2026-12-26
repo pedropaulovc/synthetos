@@ -5,8 +5,14 @@ VMCS states that real CPUs reject.
 
 ## Machine
 
-Requirements: Intel with VT-x and WAITPKG (Sapphire Rapids or newer), legacy BIOS boot, a serial console and
-at least three physical cores.
+Requirements:
+
+- Intel with VT-x. WAITPKG (Sapphire Rapids, or 12th-generation Core) is needed to exercise UMWAIT; without it
+  partitions spin.
+- Four physical cores: one for housekeeping and three partitions. Three are enough without the attack scenarios.
+- A serial port at COM1. There is no other output yet.
+- Legacy BIOS. Under UEFI the image starts and reads the core list in QEMU, which lacks the x2APIC needed to go
+  further, so the rest is untested there.
 
 | Option | Price, checked 2026-12-25 | Notes |
 |---|---|---|
