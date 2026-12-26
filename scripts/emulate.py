@@ -99,7 +99,7 @@ def verdict(name: str, output: str) -> list[str]:
         problems = [] if find(r"^RESULT ok$") else ["the suite did not report success"]
         return problems + ([] if seen == wanted else [f"wanted {wanted}, saw {seen}"])
     if name == "drift":
-        return [] if find(r"^RESULT ok$") and len(find(r"^DRIFT round=(\d+) uncore=")) == 10 else ["the drift suite did not finish"]
+        return [] if find(r"^RESULT ok$") and len(find(r"^DRIFT round=(\d+) uncore=")) == 12 else ["the drift suite did not finish"]
     if name in CONTROLS:
         reported = find(r"^RESULT failed$") and find(CONTROLS[name])
         return [] if reported else ["a deliberate failure was not reported"]

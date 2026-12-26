@@ -223,10 +223,10 @@ fn run_suite(fw: &Firmware) -> Result<(), &'static str> {
 }
 
 /// The same measurement many times over, to see whether latency holds still. Each setting named on the command line
-/// (`uncore=pin`, `umonitor=on`, `turbo=on`) is switched on in that order, one per phase, after a phase without any.
+/// (`umonitor=on`, `uncore=pin`, `turbo=on`) is switched on in that order, one per phase, after a phase without any.
 fn run_drift(fw: &Firmware) -> Result<(), &'static str> {
-    const ROUNDS_PER_PHASE: u64 = 5;
-    let settings: [(&str, &str, fn()); 3] = [("uncore", "pin", cpu::pin_uncore), ("umonitor", "on", cpu::allow_umonitor), ("turbo", "on", cpu::allow_turbo)];
+    const ROUNDS_PER_PHASE: u64 = 6;
+    let settings: [(&str, &str, fn()); 3] = [("umonitor", "on", cpu::allow_umonitor), ("uncore", "pin", cpu::pin_uncore), ("turbo", "on", cpu::allow_turbo)];
     // The mesh registers do not exist in an emulator, so they are read only when the command line names them.
     let show_uncore = fw.option("uncore").is_some();
     let apic = start_cores(fw, 2)?;

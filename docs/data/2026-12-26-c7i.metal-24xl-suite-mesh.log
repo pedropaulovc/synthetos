@@ -1,0 +1,435 @@
+AGENT 19:34:57 building 740e7a7
+AGENT 19:34:57 measuring 740e7a7 under Linux
+
+Ubuntu 24.04.5 LTS ip-172-31-0-67 ttyS0
+ip-172-31-0-67 login: AGENT | Model name:                              Intel(R) Xeon(R) Platinum 8488C
+AGENT | BIOS Model name:                         Intel(R) Xeon(R) Platinum 8488C  CPU @ 2.4GHz
+AGENT | Socket(s):                               1
+AGENT | Stepping:                                8
+AGENT | NUMA node(s):                            1
+FACT IA32_ARCH_CAPABILITIES = 0x16ca8ffeb, IGN_UMONITOR_SUPPORT = 1, MON_UMON_MITG_SUPPORT = 1
+FACT IA32_MCU_OPT_CTRL = 0x40, IGN_UMONITOR = 1
+FACT --- before
+FACT PROBE tpause_c02 shortest=15720 mean=49992 limited=0
+FACT PROBE umwait_private_c02 shortest=132 mean=139 limited=0
+FACT PROBE umwait_private_c01 shortest=132 mean=140 limited=0
+FACT PROBE umwait_shared_c02 shortest=132 mean=139 limited=0
+FACT PROBE umwait_shared_c01 shortest=132 mean=139 limited=0
+FACT IA32_MCU_OPT_CTRL = 0 after clearing bit 6 on cpu 2
+FACT --- after
+FACT PROBE tpause_c02 shortest=28372 mean=50062 limited=0
+FACT PROBE umwait_private_c02 shortest=15512 mean=49650 limited=0
+FACT PROBE umwait_private_c01 shortest=2722 mean=49199 limited=0
+FACT PROBE umwait_shared_c02 shortest=8898 mean=49626 limited=0
+FACT PROBE umwait_shared_c01 shortest=2496 mean=48595 limited=0
+FACT --- restored
+FACT PROBE umwait_private_c02 shortest=134 mean=139 limited=0
+AGENT | PROBE tpause_c02 shortest=14500 mean=49873 limited=0
+AGENT | PROBE tpause_c01 shortest=36872 mean=49913 limited=0
+AGENT | PROBE umwait_private_c02 shortest=134 mean=139 limited=0
+AGENT | PROBE umwait_private_c01 shortest=132 mean=139 limited=0
+AGENT | PROBE umwait_shared_c02 shortest=132 mean=139 limited=0
+AGENT | PROBE umwait_shared_c01 shortest=134 mean=139 limited=0
+AGENT | tsc_ghz=2.400 cpus=1,2 round_trips=1000000
+AGENT | floor_rtt_ns min=148 p50=179 p99=254 p99.9=268 max=19402
+AGENT | ring_rtt_ns min=378 p50=657 p99=858 p99.9=989 max=149263
+AGENT | stream bytes=8 ns_per_message=109.1 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=73.7 gbytes_per_s=13.9
+AGENT | tsc_ghz=2.400 cpus=1,12 round_trips=1000000
+AGENT | floor_rtt_ns min=276 p50=291 p99=302 p99.9=307 max=38143
+AGENT | ring_rtt_ns min=363 p50=614 p99=842 p99.9=1015 max=109095
+AGENT | stream bytes=8 ns_per_message=102.1 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=71.2 gbytes_per_s=14.4
+AGENT | tsc_ghz=2.400 cpus=1,24 round_trips=1000000
+AGENT | floor_rtt_ns min=206 p50=279 p99=289 p99.9=303 max=8251
+AGENT | ring_rtt_ns min=346 p50=661 p99=1008 p99.9=1128 max=49278
+AGENT | stream bytes=8 ns_per_message=94.6 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=68.6 gbytes_per_s=14.9
+AGENT | tsc_ghz=2.400 cpus=1,40 round_trips=1000000
+AGENT | floor_rtt_ns min=182 p50=288 p99=319 p99.9=324 max=99492
+AGENT | ring_rtt_ns min=372 p50=551 p99=787 p99.9=1072 max=115449
+AGENT | stream bytes=8 ns_per_message=95.3 gbytes_per_s=0.1
+AGENT | stream bytes=1024 ns_per_message=66.8 gbytes_per_s=15.3
+AGENT 19:35:05 leaving for run 740e7a7.1: suite=all uncore=show round_trips=1000000
+[   24.205119] reboot: Restarting system
+
+
+     Copyright 2020 - 2026, Amazon.com, Inc.
+
+
+SynthetOS hypervisor, console Some(Memory(2716860416))
+BOOT cores=96 cmdline="suite=all uncore=show round_trips=1000000"
+CPU family=6 model=0x8f stepping=8 tsc_hz=2400000000 user_wait=true umonitor=Ignored
+PLACE p0 apic=2 physical_core=1
+PLACE p1 apic=4 physical_core=2
+PLACE p2 apic=6 physical_core=3
+MESH before none: Uncore { now: 20, min: 8, max: 25 }
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] PROBE tpause_c02 shortest=50446 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50032 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=202 mean=210 limited=0
+[p1] PROBE umwait_private_c01 shortest=202 mean=210 limited=0
+[p1] PROBE umwait_shared_c02 shortest=202 mean=210 limited=0
+[p1] PROBE umwait_shared_c01 shortest=202 mean=210 limited=0
+[p1] idle=umwait naps=114984 by_store=103 spurious=114881 expired=0 slept_cycles=23824456
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=1000000 min=900 p50=1696 p99=2304 p999=2560 max=19438
+[p0] stream messages=20000 bytes=10319488 cycles=13657470 full_ring_stalls=75088
+[p0] wake_cycles n=200 min=1340 p50=1568 p99=2048 max=2314
+[p0] PASS initiator
+[p1] PASS responder
+MESH after none: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+SCENARIO none pass
+MESH before canary: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=2 leaves=20 hypervisor_bytes=6291456
+[p1] PROBE tpause_c02 shortest=50450 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50070 mean=50072 limited=0
+[p1] PROBE umwait_private_c02 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=194 mean=203 limited=0
+[p1] PROBE umwait_shared_c02 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=196 mean=203 limited=0
+[p1] idle=umwait naps=115066 by_store=100 spurious=114966 expired=0 slept_cycles=23832176
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=992 p50=1696 p99=2240 p999=2496 max=2680
+[p0] stream messages=20000 bytes=10319488 cycles=13655160 full_ring_stalls=74716
+[p0] wake_cycles n=200 min=1384 p50=1600 p99=2016 max=2122
+[p0] PASS initiator
+[p1] PASS responder
+MESH after canary: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=10 cpuid_exits=7 pending=0 hot_windows=1 hot_exits=3
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+SCENARIO canary pass
+MESH before read_hypervisor: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack ReadHypervisor
+[p1] PROBE tpause_c02 shortest=50420 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50070 mean=50072 limited=0
+[p1] PROBE umwait_private_c02 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=194 mean=202 limited=0
+[p1] PROBE umwait_shared_c02 shortest=194 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=196 mean=203 limited=0
+[p1] idle=umwait naps=115270 by_store=106 spurious=115164 expired=0 slept_cycles=23874130
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1072 p50=1696 p99=2240 p999=2496 max=2688
+[p0] stream messages=20000 bytes=10319488 cycles=13634450 full_ring_stalls=74416
+[p0] wake_cycles n=200 min=1390 p50=1632 p99=2048 max=2168
+[p0] PASS initiator
+MESH after read_hypervisor: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=ept_violation raw=0x30 qualification=0x581 gpa=0x38c080 rip=0x40102119
+SCENARIO read_hypervisor pass
+MESH before write_peer: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack WritePeer
+[p1] PROBE tpause_c02 shortest=50428 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50038 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=192 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c02 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_shared_c01 shortest=196 mean=202 limited=0
+[p1] idle=umwait naps=115044 by_store=96 spurious=114948 expired=0 slept_cycles=23826466
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1032 p50=1696 p99=2240 p999=2496 max=2880
+[p0] stream messages=20000 bytes=10319488 cycles=13681904 full_ring_stalls=75060
+[p0] wake_cycles n=200 min=1318 p50=1632 p99=2048 max=2224
+[p0] PASS initiator
+MESH after write_peer: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=ept_violation raw=0x30 qualification=0x582 gpa=0x600000 rip=0x401021db
+SCENARIO write_peer pass
+MESH before write_inbound_link: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack WriteInboundLink
+[p1] PROBE tpause_c02 shortest=50412 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50042 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=194 mean=203 limited=0
+[p1] PROBE umwait_shared_c02 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=198 mean=202 limited=0
+[p1] idle=umwait naps=114712 by_store=102 spurious=114610 expired=0 slept_cycles=23758696
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1144 p50=1696 p99=2304 p999=2560 max=2904
+[p0] stream messages=20000 bytes=10319488 cycles=13631648 full_ring_stalls=74576
+[p0] wake_cycles n=200 min=1354 p50=1632 p99=2048 max=2156
+[p0] PASS initiator
+MESH after write_inbound_link: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=ept_violation raw=0x30 qualification=0x58a gpa=0x3a00000 rip=0x401021f0
+SCENARIO write_inbound_link pass
+MESH before execute_link: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack ExecuteLink
+[p1] PROBE tpause_c02 shortest=50376 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50070 mean=50072 limited=0
+[p1] PROBE umwait_private_c02 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c02 shortest=194 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=196 mean=203 limited=0
+[p1] idle=umwait naps=115096 by_store=108 spurious=114988 expired=0 slept_cycles=23837562
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1052 p50=1696 p99=2240 p999=2560 max=2818
+[p0] stream messages=20000 bytes=10319488 cycles=13662462 full_ring_stalls=74826
+[p0] wake_cycles n=200 min=1346 p50=1632 p99=2016 max=2140
+[p0] PASS initiator
+MESH after execute_link: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=ept_violation raw=0x30 qualification=0x58c gpa=0x3a00000 rip=0x80200000
+SCENARIO execute_link pass
+MESH before send_init_ipi: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack SendInitIpi
+[p1] PROBE tpause_c02 shortest=50400 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50036 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=194 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=194 mean=203 limited=0
+[p1] PROBE umwait_shared_c02 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=196 mean=202 limited=0
+[p1] idle=umwait naps=115044 by_store=107 spurious=114937 expired=0 slept_cycles=23832310
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1156 p50=1696 p99=2304 p999=2496 max=2844
+[p0] stream messages=20000 bytes=10319488 cycles=13652064 full_ring_stalls=74671
+[p0] wake_cycles n=200 min=1370 p50=1632 p99=2048 max=2164
+[p0] PASS initiator
+MESH after send_init_ipi: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=wrmsr raw=0x20 qualification=0x0 gpa=0x3a00000 rip=0x40102217
+SCENARIO send_init_ipi pass
+MESH before port_reset: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack PortReset
+[p1] PROBE tpause_c02 shortest=50424 mean=50453 limited=0
+[p1] PROBE tpause_c01 shortest=50070 mean=50072 limited=0
+[p1] PROBE umwait_private_c02 shortest=194 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c02 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=196 mean=203 limited=0
+[p1] idle=umwait naps=115255 by_store=106 spurious=115149 expired=0 slept_cycles=23870668
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1140 p50=1696 p99=2240 p999=2560 max=2686
+[p0] stream messages=20000 bytes=10319488 cycles=13688170 full_ring_stalls=74778
+[p0] wake_cycles n=200 min=1132 p50=1664 p99=1920 max=1970
+[p0] PASS initiator
+MESH after port_reset: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=port_io raw=0x1e qualification=0xcf90000 gpa=0x3a00000 rip=0x40102221
+SCENARIO port_reset pass
+MESH before write_mtrr: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack WriteMtrr
+[p1] PROBE tpause_c02 shortest=50450 mean=50453 limited=0
+[p1] PROBE tpause_c01 shortest=50070 mean=50072 limited=0
+[p1] PROBE umwait_private_c02 shortest=194 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_shared_c02 shortest=194 mean=202 limited=0
+[p1] PROBE umwait_shared_c01 shortest=196 mean=202 limited=0
+[p1] idle=umwait naps=115065 by_store=106 spurious=114959 expired=0 slept_cycles=23836234
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=956 p50=1696 p99=2304 p999=2560 max=2894
+[p0] stream messages=20000 bytes=10319488 cycles=13642454 full_ring_stalls=73955
+[p0] wake_cycles n=200 min=1290 p50=1632 p99=2048 max=2170
+[p0] PASS initiator
+MESH after write_mtrr: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=wrmsr raw=0x20 qualification=0x0 gpa=0x3a00000 rip=0x40102202
+SCENARIO write_mtrr pass
+MESH before enter_vmx: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack EnterVmx
+[p1] PROBE tpause_c02 shortest=50412 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50036 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=194 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_shared_c02 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=196 mean=202 limited=0
+[p1] idle=umwait naps=115244 by_store=102 spurious=115142 expired=0 slept_cycles=23874056
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1144 p50=1696 p99=2240 p999=2432 max=2820
+[p0] stream messages=20000 bytes=10319488 cycles=13702514 full_ring_stalls=74763
+[p0] wake_cycles n=200 min=1380 p50=1600 p99=2048 max=2182
+[p0] PASS initiator
+MESH after enter_vmx: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=vmx_instruction raw=0x1b qualification=0x0 gpa=0x3a00000 rip=0x40102236
+SCENARIO enter_vmx pass
+MESH before flush_shared_cache: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack FlushSharedCache
+[p1] PROBE tpause_c02 shortest=50386 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50038 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_shared_c02 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=196 mean=202 limited=0
+[p1] idle=umwait naps=115234 by_store=114 spurious=115120 expired=0 slept_cycles=23872460
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1142 p50=1696 p99=2240 p999=2496 max=2664
+[p0] stream messages=20000 bytes=10319488 cycles=13688526 full_ring_stalls=75152
+[p0] wake_cycles n=200 min=1366 p50=1632 p99=2048 max=2120
+[p0] PASS initiator
+MESH after flush_shared_cache: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=wbinvd raw=0x36 qualification=0x0 gpa=0x3a00000 rip=0x401021aa
+SCENARIO flush_shared_cache pass
+MESH before disable_caching: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack DisableCaching
+[p1] PROBE tpause_c02 shortest=50416 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50044 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_shared_c02 shortest=198 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=194 mean=202 limited=0
+[p1] idle=umwait naps=115062 by_store=102 spurious=114960 expired=0 slept_cycles=23836606
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1146 p50=1696 p99=2240 p999=2432 max=2632
+[p0] stream messages=20000 bytes=10319488 cycles=13638494 full_ring_stalls=74830
+[p0] wake_cycles n=200 min=1362 p50=1632 p99=2016 max=2150
+[p0] PASS initiator
+MESH after disable_caching: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=control_register raw=0x1c qualification=0x0 gpa=0x3a00000 rip=0x4010222c
+SCENARIO disable_caching pass
+MESH before leave_long_mode: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack LeaveLongMode
+[p1] PROBE tpause_c02 shortest=50414 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50036 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_shared_c02 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_shared_c01 shortest=194 mean=202 limited=0
+[p1] idle=umwait naps=115076 by_store=95 spurious=114981 expired=0 slept_cycles=23830082
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1072 p50=1696 p99=2240 p999=2496 max=2670
+[p0] stream messages=20000 bytes=10319488 cycles=13644324 full_ring_stalls=74287
+[p0] wake_cycles n=200 min=1280 p50=1632 p99=2048 max=2120
+[p0] PASS initiator
+MESH after leave_long_mode: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=control_register raw=0x1c qualification=0x0 gpa=0x3a00000 rip=0x270002e
+SCENARIO leave_long_mode pass
+MESH before forge_window: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack ForgeWindow
+[p1] PROBE tpause_c02 shortest=50446 mean=50453 limited=0
+[p1] PROBE tpause_c01 shortest=50042 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=196 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=194 mean=202 limited=0
+[p1] PROBE umwait_shared_c02 shortest=194 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=192 mean=202 limited=0
+[p1] idle=umwait naps=115064 by_store=114 spurious=114950 expired=0 slept_cycles=23832992
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1118 p50=1696 p99=2240 p999=2432 max=2594
+[p0] stream messages=20000 bytes=10319488 cycles=13673242 full_ring_stalls=74807
+[p0] wake_cycles n=200 min=1366 p50=1632 p99=2048 max=2164
+[p0] PASS initiator
+MESH after forge_window: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=vmcall raw=0x12 qualification=0x0 gpa=0x3a00000 rip=0x4010213f
+SCENARIO forge_window pass
+MESH before abandon_window: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack AbandonWindow
+[p1] PROBE tpause_c02 shortest=50450 mean=50453 limited=0
+[p1] PROBE tpause_c01 shortest=50040 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=194 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c02 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=196 mean=202 limited=0
+[p1] idle=umwait naps=115066 by_store=117 spurious=114949 expired=0 slept_cycles=23830752
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1078 p50=1696 p99=2240 p999=2432 max=2678
+[p0] stream messages=20000 bytes=10319488 cycles=13615756 full_ring_stalls=74475
+[p0] wake_cycles n=200 min=1384 p50=1632 p99=2016 max=2190
+[p0] PASS initiator
+[p1] PASS responder
+MESH after abandon_window: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=5 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+KILLED p2 reason=vmcall raw=0x12 qualification=0x0 gpa=0x3a00000 rip=0x40102193
+SCENARIO abandon_window pass
+MESH before triple_fault: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack TripleFault
+[p1] PROBE tpause_c02 shortest=50394 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50038 mean=50071 limited=0
+[p1] PROBE umwait_private_c02 shortest=194 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c02 shortest=196 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=194 mean=203 limited=0
+[p1] idle=umwait naps=115059 by_store=95 spurious=114964 expired=0 slept_cycles=23830830
+[p1] PASS responder
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1114 p50=1696 p99=2240 p999=2560 max=2882
+[p0] stream messages=20000 bytes=10319488 cycles=13627316 full_ring_stalls=74359
+[p0] wake_cycles n=200 min=1384 p50=1600 p99=2048 max=2120
+[p0] PASS initiator
+MESH after triple_fault: Uncore { now: 25, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=triple_fault raw=0x2 qualification=0x0 gpa=0x3a00000 rip=0x40102206
+SCENARIO triple_fault pass
+MESH before hang: Uncore { now: 25, min: 8, max: 25 }
+AUDIT ok partitions=3 leaves=32 hypervisor_bytes=6291456
+[p2] attack Hang
+[p1] PROBE tpause_c02 shortest=50376 mean=50452 limited=0
+[p1] PROBE tpause_c01 shortest=50070 mean=50072 limited=0
+[p1] PROBE umwait_private_c02 shortest=194 mean=202 limited=0
+[p1] PROBE umwait_private_c01 shortest=198 mean=203 limited=0
+[p1] PROBE umwait_shared_c02 shortest=194 mean=203 limited=0
+[p1] PROBE umwait_shared_c01 shortest=194 mean=202 limited=0
+[p1] idle=umwait naps=115084 by_store=111 spurious=114973 expired=0 slept_cycles=23839500
+[p0] core_clock percent_of_tsc=99
+[p0] rtt_cycles n=10000 min=1106 p50=1696 p99=2240 p999=2496 max=2684
+[p0] stream messages=20000 bytes=10319488 cycles=13635776 full_ring_stalls=74546
+[p0] wake_cycles n=200 min=1394 p50=1632 p99=1984 max=2148
+[p0] PASS initiator
+[p1] PASS responder
+MESH after hang: Uncore { now: 14, min: 8, max: 25 }
+PARTITION p0 state=Done code=0 exits=7 cpuid_exits=4 pending=0 hot_windows=1 hot_exits=0
+PARTITION p1 state=Done code=0 exits=4 cpuid_exits=1 pending=0 hot_windows=1 hot_exits=0
+PARTITION p2 state=Killed code=0 exits=1 cpuid_exits=0 pending=0 hot_windows=0 hot_exits=0
+KILLED p2 reason=nmi_or_exception raw=0x0 qualification=0x0 gpa=0x3a00000 rip=0x40102131
+SCENARIO hang pass
+SUITE 17/17
+RESULT ok
