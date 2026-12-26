@@ -6,7 +6,7 @@ set -eux
 export HOME=/root DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q git build-essential
-curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --target x86_64-unknown-none
+curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --target x86_64-unknown-none
 git clone -q --branch BRANCH https://github.com/pedropaulovc/synthetos.git /opt/synthetos
 install -m 0755 /opt/synthetos/scripts/metal-agent.sh /usr/local/sbin/metal-agent
 cat > /etc/systemd/system/synthetos.service <<'UNIT'

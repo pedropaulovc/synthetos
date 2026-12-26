@@ -20,9 +20,18 @@ cat > /etc/grub.d/45_synthetos <<GRUB
 #!/bin/sh
 cat <<'ENTRY'
 menuentry 'synthetos' --id synthetos {
+    insmod serial
+    serial --unit=0 --speed=115200
+    terminal_output console serial
+    echo "GRUB: looking for $image"
     search --no-floppy --file --set=root $image
-    multiboot2 $image $cmdline
-    boot
+    if multiboot2 $image $cmdline; then
+        echo "GRUB: loaded, starting the hypervisor"
+        boot
+    fi
+    echo "GRUB: could not start $image, restarting"
+    sleep 5
+    reboot
 }
 ENTRY
 GRUB

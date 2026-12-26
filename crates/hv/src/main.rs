@@ -62,7 +62,7 @@ unsafe extern "C" {
 #[unsafe(no_mangle)]
 extern "C" fn bsp_main(info: u64, magic: u32) -> ! {
     serial::init();
-    println!("SynthetOS hypervisor");
+    println!("\nSynthetOS hypervisor");
     // SAFETY: register values straight from the entry stub.
     let result = unsafe { Firmware::read(magic, info) }.and_then(|fw| supervise(&fw));
     let verdict = if result == Ok(()) { "ok" } else { "failed" };
