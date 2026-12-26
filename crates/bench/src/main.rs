@@ -10,7 +10,7 @@
 use core::arch::x86_64::{_mm_lfence, _rdtsc};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
-use synthetos_ring::{Endpoint, LinkPage, RecvError, SLOT_WORDS};
+use synthetos_ring::{Endpoint, LinkPage, RecvError, SLOT_WORDS, SendError};
 
 const STREAM: u64 = 4_000_000;
 
@@ -47,8 +47,12 @@ fn recv(ep: &mut Endpoint) -> u64 {
 }
 
 fn send(ep: &mut Endpoint, payload: &[u64]) {
-    while ep.try_send(payload).is_err() {
-        std::hint::spin_loop();
+    loop {
+        match ep.try_send(payload) {
+            Ok(()) => return,
+            Err(SendError::Full) => std::hint::spin_loop(),
+            Err(e) => panic!("{e:?}"),
+        }
     }
 }
 
@@ -100,6 +104,7 @@ fn main() {
     let args: Vec<usize> = std::env::args().skip(1).map(|a| a.parse().expect("numeric argument")).collect();
     let (cpu_a, cpu_b) = (args[0], args[1]);
     let trips = args.get(2).copied().unwrap_or(2_000_000);
+    assert!(trips > 0, "round_trips must be at least 1");
     let rate = cycles_per_ns();
     let (a, b) = (page(), page());
 

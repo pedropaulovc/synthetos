@@ -72,6 +72,8 @@ pub enum PlanError {
     TooManyLinks,
     BadLinkPeer,
     OutOfTables,
+    /// `audit` was not given exactly one set of tables per partition.
+    MissingTables,
     /// The finished EPT does not match the plan at this guest-physical address.
     AuditMismatch(u64),
 }
@@ -173,7 +175,8 @@ impl Plan {
 const TABLES: usize = 8;
 const ENTRIES: usize = 512;
 const LARGE: u64 = 1 << 7;
-const WRITE_BACK: u64 = 6 << 3;
+/// Write-back, with IPAT set so that a guest's own page tables cannot make the memory uncacheable.
+const WRITE_BACK: u64 = (6 << 3) | (1 << 6);
 const ADDRESS: u64 = 0x000f_ffff_ffff_f000;
 /// Interior entries grant everything; the 2 MiB leaf decides.
 const INTERIOR: u64 = 0b111;
@@ -240,13 +243,18 @@ impl EptTables {
         (0..self.used).find(|&t| self.address(t) == address)
     }
 
+    /// Follows an interior entry, but only if it is bit for bit what the builder writes.
+    fn interior(&self, entry: u64) -> Option<usize> {
+        self.lookup(entry & ADDRESS).filter(|&t| entry == self.address(t) | INTERIOR)
+    }
+
     /// Visits every present leaf as `(guest_physical, raw_entry)`.
     fn leaves(&self, mut visit: impl FnMut(u64, u64) -> Result<(), PlanError>) -> Result<(), PlanError> {
         for (i4, e4) in present(&self.tables[0]) {
-            let pdpt = self.lookup(e4 & ADDRESS).ok_or(PlanError::AuditMismatch((i4 as u64) << 39))?;
+            let pdpt = self.interior(e4).ok_or(PlanError::AuditMismatch((i4 as u64) << 39))?;
             for (i3, e3) in present(&self.tables[pdpt]) {
                 let base = ((i4 as u64) << 39) | ((i3 as u64) << 30);
-                let pd = self.lookup(e3 & ADDRESS).ok_or(PlanError::AuditMismatch(base))?;
+                let pd = self.interior(e3).ok_or(PlanError::AuditMismatch(base))?;
                 for (i2, leaf) in present(&self.tables[pd]) {
                     visit(base | ((i2 as u64) << 21), leaf)?;
                 }
@@ -280,6 +288,9 @@ pub struct AuditReport {
 /// hypervisor memory; and no other partition can write a frame this one can write. Finally checks
 /// that nothing the plan grants is missing.
 pub fn audit(plan: &Plan, tables: &[&EptTables]) -> Result<AuditReport, PlanError> {
+    if tables.len() != plan.partitions() {
+        return Err(PlanError::MissingTables);
+    }
     let mut leaves = 0;
     for (p, ept) in tables.iter().enumerate() {
         let mut mine = 0;
@@ -393,6 +404,26 @@ mod tests {
             a.tables[2].0[32] ^= 1 << bit;
             assert!(audit(&plan, &[&a, &b]).is_err(), "bit {bit} went unnoticed");
         }
+    }
+
+    #[test]
+    fn audit_catches_every_single_bit_flip_in_an_interior_entry() {
+        let plan = two_linked();
+        let b = tables(&plan, 1);
+        for (table, bit) in (0..2).flat_map(|t| (0..64).map(move |bit| (t, bit))) {
+            let mut a = tables(&plan, 0);
+            a.tables[table].0[0] ^= 1 << bit;
+            assert!(audit(&plan, &[&a, &b]).is_err(), "table {table} bit {bit} went unnoticed");
+        }
+    }
+
+    #[test]
+    fn audit_requires_tables_for_every_partition() {
+        let plan = two_linked();
+        let (a, b) = (tables(&plan, 0), tables(&plan, 1));
+        assert_eq!(audit(&plan, &[]), Err(PlanError::MissingTables));
+        assert_eq!(audit(&plan, &[&a]), Err(PlanError::MissingTables));
+        assert_eq!(audit(&plan, &[&a, &b, &b]), Err(PlanError::MissingTables));
     }
 
     #[test]

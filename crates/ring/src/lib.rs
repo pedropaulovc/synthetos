@@ -59,8 +59,9 @@ impl Payload<'_> {
         self.0.is_empty()
     }
 
-    pub fn word(&self, index: usize) -> u64 {
-        self.0[index].load(Ordering::Relaxed)
+    /// `None` past the end: the peer chooses the length, and it may be zero.
+    pub fn word(&self, index: usize) -> Option<u64> {
+        self.0.get(index).map(|w| w.load(Ordering::Relaxed))
     }
 
     pub fn words(&self) -> impl Iterator<Item = u64> {
@@ -219,8 +220,17 @@ mod tests {
             tx.try_send(&[i]).unwrap();
         }
         assert_eq!(tx.try_send(&[0]), Err(SendError::Full));
-        assert_eq!(rx.try_recv(|p| p.word(0)), Ok(0));
+        assert_eq!(rx.try_recv(|p| p.word(0)), Ok(Some(0)));
         assert_eq!(tx.try_send(&[99]), Ok(()));
+    }
+
+    #[test]
+    fn empty_payload_reads_as_none() {
+        let (a, b) = (page(), page());
+        let mut tx = Endpoint::new(&a, &b);
+        let mut rx = Endpoint::new(&b, &a);
+        tx.try_send(&[]).unwrap();
+        assert_eq!(rx.try_recv(|p| p.word(0)), Ok(None));
     }
 
     #[test]
@@ -243,7 +253,7 @@ mod tests {
                         sent += 1;
                     }
                     if let Ok(v) = ep.try_recv(|p| p.word(0)) {
-                        assert_eq!(v, got ^ 0xabcd);
+                        assert_eq!(v, Some(got ^ 0xabcd));
                         got += 1;
                     }
                 }
@@ -258,7 +268,7 @@ mod tests {
                             Err(e) => panic!("{e:?}"),
                         }
                     };
-                    assert_eq!(words, [expected, !expected, expected * 3]);
+                    assert_eq!(words, [expected, !expected, expected * 3].map(Some));
                     while ep.try_send(&[expected ^ 0xabcd]).is_err() {
                         std::hint::spin_loop();
                     }
@@ -284,7 +294,7 @@ mod tests {
                     3 => theirs.descriptors[(r >> 8) as usize % SLOTS].store(xorshift(&mut seed) >> (r % 32), Ordering::Relaxed),
                     _ => theirs.descriptors[victim.tail as usize % SLOTS].store(encode((r >> 8) as usize % 2048, (r >> 40) as usize % 256), Ordering::Relaxed),
                 }
-                let _ = victim.try_recv(|p| p.words().fold(0u64, u64::wrapping_add));
+                let _ = victim.try_recv(|p| (p.word(0), p.words().fold(0u64, u64::wrapping_add)));
                 let _ = victim.try_send(&[r; 4]);
             }
         }
